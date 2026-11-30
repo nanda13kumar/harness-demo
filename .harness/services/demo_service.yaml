@@ -1,0 +1,38 @@
+service:
+  name: demo-service
+  identifier: demo_service
+  orgIdentifier: default
+  projectIdentifier: harness_demo
+  serviceDefinition:
+    type: Kubernetes
+    spec:
+      manifests:
+        - manifest:
+            identifier: demo_service_manifests
+            type: K8sManifest
+            spec:
+              store:
+                type: Github
+                spec:
+                  connectorRef: github_connector
+                  repoName: harness-demo
+                  gitFetchType: Branch
+                  branch: main
+                  paths:
+                    - k8s/namespace.yaml
+                    - k8s/deployment.yaml
+                    - k8s/service.yaml
+              valuesPaths:
+                - k8s/values.yaml
+              skipResourceVersioning: false
+      artifacts:
+        primary:
+          primaryArtifactRef: dockerhub_demo_service
+          sources:
+            - identifier: dockerhub_demo_service
+              type: DockerRegistry
+              spec:
+                connectorRef: dockerhub_connector
+                imagePath: nanda13kumar/demo-service
+                # Image built by this same run, in the OS variant chosen at run time
+                tag: <+pipeline.sequenceId>-<+pipeline.variables.os_variant>

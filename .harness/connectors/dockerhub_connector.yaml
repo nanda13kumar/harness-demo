@@ -1,0 +1,16 @@
+# Requires secret "dockerhub_pat" (Docker Hub access token, Read & Write).
+connector:
+  name: dockerhub_connector
+  identifier: dockerhub_connector
+  orgIdentifier: default
+  projectIdentifier: harness_demo
+  type: DockerRegistry
+  spec:
+    dockerRegistryUrl: https://index.docker.io/v2/
+    providerType: DockerHub
+    auth:
+      type: UsernamePassword
+      spec:
+        username: nanda13kumar
+        passwordRef: dockerhub_pat
+    executeOnDelegate: false

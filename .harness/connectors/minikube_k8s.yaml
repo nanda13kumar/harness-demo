@@ -1,0 +1,12 @@
+# Uses the in-cluster credentials of the delegate already running in minikube
+connector:
+  name: minikube_k8s
+  identifier: minikube_k8s
+  orgIdentifier: default
+  projectIdentifier: harness_demo
+  type: K8sCluster
+  spec:
+    credential:
+      type: InheritFromDelegate
+    delegateSelectors:
+      - harness-delegate

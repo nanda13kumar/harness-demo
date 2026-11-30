@@ -1,0 +1,7 @@
+environment:
+  name: dev
+  identifier: dev
+  type: PreProduction
+  orgIdentifier: default
+  projectIdentifier: harness_demo
+  tags: {}

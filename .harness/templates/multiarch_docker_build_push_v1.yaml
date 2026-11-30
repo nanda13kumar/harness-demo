@@ -1,0 +1,54 @@
+# Reusable CI step: build a Dockerfile target for several CPU architectures with
+# docker buildx + QEMU and push one multi-arch manifest list.
+# Produces ${IMAGE}:${TAG}-${TARGET} and ${IMAGE}:latest-${TARGET}.
+template:
+  name: Multi-Arch Docker Build and Push
+  identifier: multiarch_docker_build_push
+  versionLabel: v1
+  type: Step
+  projectIdentifier: harness_demo
+  orgIdentifier: default
+  tags:
+    category: build
+  spec:
+    type: Run
+    timeout: 30m
+    spec:
+      shell: Bash
+      envVariables:
+        IMAGE: <+input>              # e.g. docker.io/<user>/<repo>
+        TAG: <+input>                # e.g. <+pipeline.sequenceId>
+        TARGET: <+input>             # Dockerfile stage: ubuntu | centos
+        PLATFORMS: <+input>          # e.g. linux/amd64,linux/arm64
+        CONTEXT: <+input>            # build context folder in the repo
+        MVN_ARGS: <+input>           # passed to the Maven build stage
+        REGISTRY_USER: <+input>
+        REGISTRY_PASSWORD: <+input>  # pass <+secrets.getValue("...")>
+      command: |
+        set -euo pipefail
+        FULL_TAG="${IMAGE}:${TAG}-${TARGET}"
+        echo "Building ${FULL_TAG} for ${PLATFORMS}"
+
+        # QEMU emulators let this amd64 host build arm64 layers (idempotent)
+        docker run --privileged --rm tonistiigi/binfmt --install arm64,amd64 >/dev/null
+
+        # docker-container driver is required for multi-platform builds; reuse if present
+        docker buildx inspect multiarch >/dev/null 2>&1 \
+          || docker buildx create --name multiarch --driver docker-container --bootstrap
+
+        echo "${REGISTRY_PASSWORD}" | docker login -u "${REGISTRY_USER}" --password-stdin
+
+        docker buildx build \
+          --builder multiarch \
+          --platform "${PLATFORMS}" \
+          --target "${TARGET}" \
+          --build-arg MVN_ARGS="${MVN_ARGS}" \
+          -t "${FULL_TAG}" \
+          -t "${IMAGE}:latest-${TARGET}" \
+          --push "${CONTEXT}"
+
+        # Show the per-architecture digests in the build log
+        docker buildx imagetools inspect "${FULL_TAG}"
+        IMAGE_REF="${FULL_TAG}"
+      outputVariables:
+        - name: IMAGE_REF

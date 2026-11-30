@@ -1,0 +1,157 @@
+# CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
+# CD: rolling deploy of the chosen OS variant to minikube via the Harness delegate,
+#     HTTP smoke test, automatic rollback on failure.
+pipeline:
+  name: demo-service-ci-cd
+  identifier: demo_service_ci_cd
+  projectIdentifier: harness_demo
+  orgIdentifier: default
+  tags:
+    app: demo-service
+  # Lets you run only "Deploy to Minikube" (used for the rollback demo)
+  allowStageExecutions: true
+  properties:
+    ci:
+      codebase:
+        connectorRef: github_connector
+        repoName: harness-demo
+        build: <+input>
+  variables:
+    - name: os_variant
+      type: String
+      description: Which image variant to deploy (both are always built)
+      required: true
+      value: <+input>.default(ubuntu).allowedValues(ubuntu,centos)
+    - name: app_version
+      type: String
+      description: Value returned as "version" by GET / (bump it to show a rollout)
+      required: true
+      value: <+input>.default(v1)
+  stages:
+    # ------------------------------------------------------------------ CI
+    - stage:
+        name: Build
+        identifier: Build
+        description: Test, then build and push multi-arch images to Docker Hub
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud            # Harness Cloud build infrastructure
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Unit Tests
+                  identifier: Unit_Tests
+                  spec:
+                    connectorRef: dockerhub_connector
+                    image: maven:3.9.11-eclipse-temurin-21
+                    shell: Sh
+                    command: |
+                      cd app
+                      mvn -B test
+                    reports:
+                      type: JUnit          # results appear in the Tests tab
+                      spec:
+                        paths:
+                          - app/target/surefire-reports/*.xml
+              # Same step template, used twice: once per OS variant
+              - step:
+                  name: Build and Push Ubuntu
+                  identifier: Build_and_Push_Ubuntu
+                  template:
+                    templateRef: multiarch_docker_build_push
+                    versionLabel: v1
+                    templateInputs:
+                      type: Run
+                      spec:
+                        envVariables:
+                          IMAGE: docker.io/nanda13kumar/demo-service
+                          TAG: <+pipeline.sequenceId>
+                          TARGET: ubuntu
+                          PLATFORMS: linux/amd64,linux/arm64
+                          CONTEXT: app
+                          MVN_ARGS: "-DskipTests"
+                          REGISTRY_USER: nanda13kumar
+                          REGISTRY_PASSWORD: <+secrets.getValue("dockerhub_pat")>
+              - step:
+                  name: Build and Push CentOS
+                  identifier: Build_and_Push_CentOS
+                  template:
+                    templateRef: multiarch_docker_build_push
+                    versionLabel: v1
+                    templateInputs:
+                      type: Run
+                      spec:
+                        envVariables:
+                          IMAGE: docker.io/nanda13kumar/demo-service
+                          TAG: <+pipeline.sequenceId>
+                          TARGET: centos
+                          PLATFORMS: linux/amd64,linux/arm64
+                          CONTEXT: app
+                          MVN_ARGS: "-DskipTests"
+                          REGISTRY_USER: nanda13kumar
+                          REGISTRY_PASSWORD: <+secrets.getValue("dockerhub_pat")>
+    # ------------------------------------------------------------------ CD
+    - stage:
+        name: Deploy to Minikube
+        identifier: Deploy_to_Minikube
+        description: Rolling deploy via the delegate running inside minikube
+        type: Deployment
+        spec:
+          deploymentType: Kubernetes
+          service:
+            serviceRef: demo_service
+          environment:
+            environmentRef: dev
+            deployToAll: false
+            infrastructureDefinitions:
+              - identifier: minikube
+          execution:
+            steps:
+              - step:
+                  type: K8sRollingDeployment
+                  name: Rolling Deployment
+                  identifier: Rolling_Deployment
+                  timeout: 5m
+                  spec:
+                    skipDryRun: false
+                    pruningEnabled: false
+              - step:
+                  name: Smoke Test
+                  identifier: Smoke_Test
+                  template:
+                    templateRef: http_smoke_test
+                    versionLabel: v1
+                    templateInputs:
+                      type: ShellScript
+                      spec:
+                        environmentVariables:
+                          - name: URL
+                            type: String
+                            value: http://demo-service.<+infra.namespace>.svc.cluster.local/
+                          - name: EXPECTED
+                            type: String
+                            value: '"version":"<+pipeline.variables.app_version>"'
+                          - name: ATTEMPTS
+                            type: String
+                            value: "12"
+            rollbackSteps:
+              - step:
+                  type: K8sRollingRollback
+                  name: Rolling Rollback
+                  identifier: Rolling_Rollback
+                  timeout: 10m
+                  spec:
+                    pruningEnabled: false
+        failureStrategies:
+          - onFailure:
+              errors:
+                - AllErrors
+              action:
+                type: StageRollback

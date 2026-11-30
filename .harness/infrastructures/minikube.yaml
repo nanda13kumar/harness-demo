@@ -1,0 +1,13 @@
+infrastructureDefinition:
+  name: minikube
+  identifier: minikube
+  orgIdentifier: default
+  projectIdentifier: harness_demo
+  environmentRef: dev
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: minikube_k8s
+    namespace: demo
+    releaseName: release-<+INFRA_KEY_SHORT_ID>
+  allowSimultaneousDeployments: false

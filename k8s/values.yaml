@@ -1,0 +1,14 @@
+# Values rendered by Harness into the manifests in this folder (Go templating).
+# <+...> expressions are resolved by Harness at deploy time.
+name: demo-service
+namespace: <+infra.namespace>
+replicas: 2
+
+# Primary artifact from the Harness service (Docker Hub image + tag picked by the pipeline)
+image: <+artifacts.primary.image>
+
+# Shown in GET / -> "version"; used by the smoke test to prove the new release is live
+appVersion: <+pipeline.variables.app_version>
+
+servicePort: 80
+containerPort: 8080
