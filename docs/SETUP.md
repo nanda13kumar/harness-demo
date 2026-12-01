@@ -1,18 +1,19 @@
 # One-time Harness setup
 
-The YAML in `.harness/` assumes **org `default`** and **project `harness_demo`**.
+The YAML in `.harness/` uses **org `default`** and **project `default_project`** (shown as "Default Project" in the UI). All of the steps below are done inside that project.
 
-If your project has a different identifier, either create a project called `harness_demo` or update every file with:
+To use a different project, update every file with:
 
 ```bash
-grep -rl 'projectIdentifier: harness_demo' .harness | xargs sed -i '' 's/projectIdentifier: harness_demo/projectIdentifier: <your_project_id>/'
+grep -rl 'projectIdentifier: default_project' .harness | xargs sed -i '' 's/projectIdentifier: default_project/projectIdentifier: <your_project_id>/'
 ```
-
-All of the steps below are done inside that project.
 
 ## 0. Prerequisites
 
-- **Delegate:** `kubectl get pods -n harness` shows `harness-delegate-…` as `Running`, and **Project/Account Settings → Delegates** shows it as **Connected**.
+- **Delegate:** `kubectl get pods -n harness` shows `harness-delegate-…` as `Running`.
+  - It was installed with an **account-level** token, so it appears under **Account Settings → Delegates**, not Project Settings → Delegates. An empty project Delegates page is expected.
+  - Project-level connectors can still use it through the delegate selector `harness-delegate`.
+- **Demo namespace:** `./scripts/demo-env.sh create` (`status` to inspect, `delete` to tear down gracefully).
   - After a minikube restart the delegate can crash-loop on `lookup app.harness.io: i/o timeout`. CoreDNS wasn't ready yet when it started. Fix it with `kubectl delete pod -n harness -l harness.io/name=harness-delegate`.
 - **Docker Hub access token:** create one at hub.docker.com → Account settings → Personal access tokens, with **Read & Write** scope.
 - **GitHub PAT:** create a classic token with `repo` scope (or a fine-grained token with Contents read on `harness-demo`).

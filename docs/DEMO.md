@@ -5,11 +5,11 @@
 1. Start the cluster and check the delegate:
    ```bash
    ../minikube-cluster.sh start                  # or: minikube start
-   kubectl get pods -n harness                   # delegate Running
-   # if it is crash-looping on DNS:
+   ./scripts/demo-env.sh create                  # creates ns "demo", checks the delegate
+   # if the delegate is crash-looping on DNS:
    kubectl delete pod -n harness -l harness.io/name=harness-delegate
    ```
-   In Harness, check that the delegate shows **Connected**.
+   In Harness, check that the delegate shows **Connected** under **Account Settings → Delegates**.
 2. Run the pipeline once (`ubuntu`, `v1`). This warms the build and leaves a healthy release to roll back to.
 3. Open these tabs:
    - Harness pipeline studio
@@ -72,3 +72,9 @@ How this extends to a real setup:
 - **Deployment strategies:** Canary or Blue-Green steps, plus Continuous Verification against metrics.
 - **Shared templates:** move the step templates to account level so every team reuses them.
 - **Policy as code:** OPA policies such as "images must come from approved registries".
+
+## After the demo
+
+```bash
+./scripts/demo-env.sh delete    # drains pods, then removes the "demo" namespace
+```

@@ -4,7 +4,7 @@ connector:
   name: github_connector
   identifier: github_connector
   orgIdentifier: default
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   type: Github
   spec:
     url: https://github.com/nanda13kumar

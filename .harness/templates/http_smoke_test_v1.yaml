@@ -5,7 +5,7 @@ template:
   identifier: http_smoke_test
   versionLabel: v1
   type: Step
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   orgIdentifier: default
   tags:
     category: verify

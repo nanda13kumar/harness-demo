@@ -4,7 +4,7 @@
 pipeline:
   name: demo-service-ci-cd
   identifier: demo_service_ci_cd
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   orgIdentifier: default
   tags:
     app: demo-service

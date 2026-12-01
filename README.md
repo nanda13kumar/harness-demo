@@ -39,6 +39,7 @@ The delegate only makes **outbound** connections to Harness, so the laptop clust
 | [`.harness/pipelines/`](.harness/pipelines/) | `demo-service-ci-cd` pipeline: a CI stage, then a CD stage |
 | [`.harness/templates/`](.harness/templates/) | Step templates: `multiarch_docker_build_push` (CI) and `http_smoke_test` (CD) |
 | [`.harness/services`, `environments`, `infrastructures`, `connectors`](.harness/) | The other Harness entities the pipeline references |
+| [`scripts/demo-env.sh`](scripts/demo-env.sh) | `create`, `delete` (graceful) or `status` for the `demo` namespace |
 | [`docs/SETUP.md`](docs/SETUP.md) | One-time Harness UI setup (secrets, connectors, imports) |
 | [`docs/DEMO.md`](docs/DEMO.md) | Demo script for the hiring team |
 | [`docs/LAB-NOTES.md`](docs/LAB-NOTES.md) | Lab write-up: decisions, issues hit, and screenshot checklist |
@@ -77,6 +78,6 @@ Image tags: `nanda13kumar/demo-service:<build #>-ubuntu` and `:<build #>-centos`
 
 ## Getting started
 
-1. Start the cluster with `../minikube-cluster.sh start` (or `minikube start`) and check that the delegate pod in namespace `harness` is `Running`.
+1. Start the cluster with `../minikube-cluster.sh start` (or `minikube start`), then run `./scripts/demo-env.sh create`. This creates the `demo` namespace and checks the delegate.
 2. Do the one-time Harness setup in [docs/SETUP.md](docs/SETUP.md).
 3. Run the pipeline. [docs/DEMO.md](docs/DEMO.md) has the full walkthrough.

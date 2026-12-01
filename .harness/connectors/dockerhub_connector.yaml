@@ -3,7 +3,7 @@ connector:
   name: dockerhub_connector
   identifier: dockerhub_connector
   orgIdentifier: default
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   type: DockerRegistry
   spec:
     dockerRegistryUrl: https://index.docker.io/v2/

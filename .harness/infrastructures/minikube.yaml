@@ -2,7 +2,7 @@ infrastructureDefinition:
   name: minikube
   identifier: minikube
   orgIdentifier: default
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   environmentRef: dev
   deploymentType: Kubernetes
   type: KubernetesDirect

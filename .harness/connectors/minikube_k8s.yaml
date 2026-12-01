@@ -3,7 +3,7 @@ connector:
   name: minikube_k8s
   identifier: minikube_k8s
   orgIdentifier: default
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   type: K8sCluster
   spec:
     credential:

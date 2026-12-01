@@ -2,7 +2,7 @@ service:
   name: demo-service
   identifier: demo_service
   orgIdentifier: default
-  projectIdentifier: harness_demo
+  projectIdentifier: default_project
   serviceDefinition:
     type: Kubernetes
     spec:
