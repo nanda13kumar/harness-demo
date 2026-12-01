@@ -57,6 +57,8 @@ Delegates only make **outbound** connections to Harness, so the laptop needs no 
 | `deployment.*` | Harness expressions: `<+org.identifier>`, `<+project.identifier>`, `<+pipeline.identifier>`, `<+pipeline.executionId>`, `<+pipeline.sequenceId>` |
 | `hostname`, `os`, `arch`, `startedAt` | The container itself: pod name, `/etc/os-release`, JVM architecture, JVM start time |
 
+In the browser: **http://account-app.nandakumar.com/** and **http://project-app.nandakumar.com/**. These resolve locally through `/etc/hosts`, `minikube tunnel` and the NGINX ingress (see [SETUP.md §4](docs/SETUP.md)). Each pipeline's last step prints its URL.
+
 Outside Harness (for example `docker run`), the delegate fields are `none` and the message says *not deployed by Harness*. `/actuator/health/liveness` and `/actuator/health/readiness` back the Kubernetes probes.
 
 ## Repository layout
@@ -64,11 +66,12 @@ Outside Harness (for example `docker run`), the delegate fields are `none` and t
 | Path | Contents |
 |---|---|
 | [`app/`](app/) | Spring Boot 3.5 / Java 21 service (`config/`, `runtime/`, `api/`, `controller/`), tests, multi-arch Dockerfile (`ubuntu` and `centos` targets), `build.sh` |
-| [`k8s/`](k8s/) | Deployment and Service, templated with one `values.yaml` shared by both pipelines |
+| [`k8s/`](k8s/) | Deployment, Service and Ingress (`<app>.nandakumar.com`), templated with one `values.yaml` shared by both pipelines |
 | [`.harness/account/`](.harness/account/) | Shared: GitHub, Docker Hub and account-delegate Kubernetes connectors; step templates |
 | [`.harness/projects/default_project/`](.harness/projects/default_project/) | `account-delegate-demo` pipeline, service, environment, infrastructure |
 | [`.harness/projects/harness_demo/`](.harness/projects/harness_demo/) | `project-delegate-demo` pipeline, service, environment, infrastructure, project-delegate Kubernetes connector |
 | [`delegate/`](delegate/) and [`scripts/install-delegate.sh`](scripts/install-delegate.sh) | Project-level delegate with no cluster-wide permissions |
+| [`scripts/local-dns.sh`](scripts/local-dns.sh) | `add`, `remove` or `check` for the local `*.nandakumar.com` names (`/etc/hosts` → `minikube tunnel`) |
 | [`scripts/demo-env.sh`](scripts/demo-env.sh) | `create`, `delete` or `status` for the `account` or `project` app namespace, plus the delegate's namespace grant and a permission check |
 | [`docs/SETUP.md`](docs/SETUP.md) | One-time Harness setup for both pipelines |
 | [`docs/DEMO.md`](docs/DEMO.md) | Demo script |

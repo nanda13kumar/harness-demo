@@ -131,7 +131,43 @@ From `.harness/projects/harness_demo/`, inside project **harness-demo**:
 
 The **Approval** stage uses the built-in group `_project_all_users`, so you can approve your own run for now. Once real users and roles exist (see [RBAC.md](RBAC.md)), switch it to a tech-lead group with `disallowPipelineExecutor: true`.
 
-## 4. Run both
+## 4. Browser access: `http://<app>.nandakumar.com/`
+
+`nandakumar.com` isn't a real domain, so the names resolve **locally**:
+
+```
+browser → /etc/hosts (*.nandakumar.com → 127.0.0.1) → minikube tunnel (127.0.0.1:80)
+        → NGINX ingress controller → Ingress (matched by Host) → Service → pods
+```
+
+With the **Docker driver on macOS** the minikube IP (`192.168.49.2`) isn't reachable from the Mac. `minikube tunnel` exposes the ingress controller on `127.0.0.1` instead.
+
+One-time setup (already done: `minikube addons enable ingress`):
+
+```bash
+# Terminal 1: keep it running. It asks for your password to bind ports 80/443.
+minikube tunnel
+
+# Terminal 2: add the names to /etc/hosts (asks for sudo; safe to re-run), then check
+./scripts/local-dns.sh add
+./scripts/local-dns.sh check      # HTTP 200 for each deployed app
+```
+
+| App | Browser URL | In-cluster Service URL |
+|---|---|---|
+| account-delegate-demo | http://account-app.nandakumar.com/ | http://account-delegate-demo.account-delegate-demo.svc.cluster.local/ |
+| project-delegate-demo | http://project-app.nandakumar.com/ | http://project-delegate-demo.project-delegate-demo.svc.cluster.local/ |
+
+The last pipeline step, **Publish URLs**, does three things:
+- Checks the hostname route from inside the cluster, through the ingress controller with a `Host` header.
+- Prints both URLs in its log.
+- Exports them as step outputs `APP_URL` and `SERVICE_URL` (the step's **Output** tab).
+
+**Real-world equivalent:** a public DNS **CNAME** (`app.example.com` → the cloud load balancer's hostname) in front of the same Ingress. Locally, `/etc/hosts` can only map names to IPs, so it plays that role with `127.0.0.1`.
+
+To undo: `./scripts/local-dns.sh remove`, then stop the tunnel with Ctrl-C.
+
+## 5. Run both
 
 | Input | Value |
 |---|---|

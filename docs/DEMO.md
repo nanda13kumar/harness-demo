@@ -19,11 +19,10 @@ The story: **the same app, two delegate scopes.** It shows how a customer choose
    - Account Settings → Delegates, and the project's Delegates page
    - the GitHub repo
    - Docker Hub tags
-4. Start a terminal that watches both apps:
+4. Browser access: run `minikube tunnel` in its own terminal (keep it open), then `./scripts/local-dns.sh check`. Both names should return HTTP 200.
+5. Open **http://account-app.nandakumar.com/** and **http://project-app.nandakumar.com/** in browser tabs, and start a terminal that watches both:
    ```bash
-   kubectl port-forward -n account-delegate-demo svc/account-delegate-demo 8081:80 >/dev/null &
-   kubectl port-forward -n project-delegate-demo svc/project-delegate-demo 8082:80 >/dev/null &
-   while true; do for p in 8081 8082; do curl -s localhost:$p/ | jq -c '{app,version,os,delegate}'; done; echo; sleep 2; done
+   while true; do for h in account-app project-app; do curl -s http://$h.nandakumar.com/ | jq -c '{app,version,os,delegate}'; done; echo; sleep 2; done
    ```
 
 ## 1. Architecture (3 minutes)

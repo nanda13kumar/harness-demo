@@ -69,6 +69,8 @@ Clean up the test service account's namespace afterwards, unless the real delega
 
 ## Lessons learned
 
+- 2026-12-02: Adding a manifest kind means adding it to the project delegate's Role. `k8s/ingress.yaml` needed `networking.k8s.io/ingresses` in `demo-env.sh`. Check with `kubectl auth can-i create ingresses -n <ns> --as=<delegate SA>`: yes in its own namespace, no in `default`.
+- 2026-12-02: minikube with the **Docker driver on macOS**: the node IP isn't reachable from the Mac. Browser access needs `minikube addons enable ingress`, plus `minikube tunnel` (ingress on 127.0.0.1:80/443, needs sudo), plus `/etc/hosts` names → 127.0.0.1 (`scripts/local-dns.sh`). In-cluster checks (on the delegate) use the ingress controller Service with a `Host:` header.
 - 2026-12-02: **Use the full-featured delegate image for CD** (`harness/delegate:<version shown as "Latest Delegate" in the UI>`, 26.11.90503 here; it has an arm64 build).
   - The lightweight `harness/delegate:3.x` image registered, passed Kubernetes connector tests and showed Connected. But the CD stage failed with `DOCKER_ARTIFACT_TASK_NG Task type not supported by delegate(s)` / "no eligible delegates".
   - The two images use different settings: 3.x uses `HARNESS_ACCOUNT_ID`, `HARNESS_DELEGATE_TOKEN` and health port 3000; the full image uses `ACCOUNT_ID`, `DELEGATE_TOKEN`, `DELEGATE_NAME` and health `/api/health` on port 3460.

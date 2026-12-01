@@ -29,6 +29,8 @@ The theme is **the same app, two delegate scopes**: convenience (account) versus
 - [ ] Delegate **Connected** in Harness (Org Settings → Delegates)
 - [ ] One warm run done (the build cache is hot and there's a healthy release to roll back to)
 - [ ] Browser profiles logged in: admin, developer, tech lead, DevOps
+- [ ] `minikube tunnel` running in its own terminal. `scripts/local-dns.sh check` shows HTTP 200 for `account-app` and `project-app.nandakumar.com`
+- [ ] Browser tabs open on the app URLs (realistic hostnames, not `localhost:port`)
 - [ ] Curl loop running in a visible terminal; font size increased
 - [ ] **Fallback:** screenshots or a recording of a full successful run, in case Harness Cloud or the network fails
 - [ ] Notifications off; unrelated tabs closed
