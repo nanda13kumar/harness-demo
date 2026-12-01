@@ -1,0 +1,93 @@
+# Account-level Harness delegate "harness-delegate" - full-featured (Java) delegate image.
+#
+# Why not the harness/delegate:3.x image: v3.9.0 registered and passed connector tests, but
+# CD tasks failed with "DOCKER_ARTIFACT_TASK_NG Task type not supported by delegate(s)".
+# The classic image (version shown as "Latest Delegate" in the Harness UI) supports all CD tasks.
+#
+# - Token: reuses the existing Secret harness-delegate-account-token (key HARNESS_DELEGATE_TOKEN)
+#   created by the original Harness-generated manifest; it is never written to this repo.
+# - RBAC: unchanged - service account "default" in ns harness, still bound to cluster-admin by
+#   the original manifest (kept deliberately as the account-vs-project contrast; see demo-env.sh status).
+# - __HARNESS_ACCOUNT_ID__ is substituted at apply time (scripts/install-delegate.sh account).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harness-delegate
+  namespace: harness
+  labels:
+    harness.io/name: harness-delegate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      harness.io/name: harness-delegate
+  template:
+    metadata:
+      labels:
+        harness.io/name: harness-delegate
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "3460"
+        prometheus.io/path: "/api/metrics"
+    spec:
+      serviceAccountName: default
+      terminationGracePeriodSeconds: 600   # let running tasks finish on shutdown
+      restartPolicy: Always
+      securityContext:
+        fsGroup: 1001
+        runAsUser: 1001
+      containers:
+        - name: delegate
+          image: __DELEGATE_IMAGE__
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: "0.5"
+              memory: 2048Mi
+            limits:
+              memory: 2048Mi
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 3460
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            failureThreshold: 30            # JVM start + registration can take a few minutes
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: 3460
+            periodSeconds: 10
+            failureThreshold: 3
+          env:
+            - name: JAVA_OPTS
+              value: "-Xms64M"
+            - name: ACCOUNT_ID
+              value: __HARNESS_ACCOUNT_ID__
+            - name: DELEGATE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: harness-delegate-account-token
+                  key: HARNESS_DELEGATE_TOKEN
+            - name: MANAGER_HOST_AND_PORT
+              value: https://app.harness.io
+            - name: LOG_STREAMING_SERVICE_URL
+              value: https://app.harness.io/log-service/
+            - name: DEPLOY_MODE
+              value: KUBERNETES
+            - name: DELEGATE_NAME
+              value: harness-delegate
+            - name: DELEGATE_TYPE
+              value: KUBERNETES
+            - name: DELEGATE_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: DELEGATE_TAGS
+              value: ""
+            - name: NEXT_GEN
+              value: "true"
+            - name: INIT_SCRIPT
+              value: ""

@@ -5,6 +5,8 @@
 #   Project harness-demo -> Project Settings -> Delegates -> Tokens.
 # - Kubernetes permissions: this ServiceAccount has no ClusterRoleBinding. It only gets
 #   a Role in "project-delegate-demo", granted by ./scripts/demo-env.sh create project.
+# - Image: the full-featured (Java) delegate. The lightweight harness/delegate:3.x image can't
+#   run CD artifact tasks ("DOCKER_ARTIFACT_TASK_NG Task type not supported").
 # - The token Secret is NOT in this file; scripts/install-delegate.sh creates it.
 # - __PLACEHOLDERS__ are filled in by scripts/install-delegate.sh.
 apiVersion: v1
@@ -40,57 +42,59 @@ spec:
       serviceAccountName: harness-demo-project-delegate
       terminationGracePeriodSeconds: 600   # let running tasks finish on shutdown
       restartPolicy: Always
+      securityContext:
+        fsGroup: 1001
+        runAsUser: 1001
       containers:
         - name: delegate
           image: __DELEGATE_IMAGE__
           imagePullPolicy: IfNotPresent
-          securityContext:
-            allowPrivilegeEscalation: false
-            runAsUser: 0                     # as in the Harness-generated manifest
           resources:
             requests:
               cpu: "0.5"
-              memory: 1024Mi
+              memory: 2048Mi
             limits:
-              memory: 1024Mi
+              memory: 2048Mi
           startupProbe:
             httpGet:
-              path: /health
-              port: 3000
-            initialDelaySeconds: 5
+              path: /api/health
+              port: 3460
+            initialDelaySeconds: 30
             periodSeconds: 10
-            failureThreshold: 15             # tolerate slow DNS/registration after restarts
-            timeoutSeconds: 5
+            failureThreshold: 30            # JVM start + registration can take a few minutes
           livenessProbe:
             httpGet:
-              path: /health
-              port: 3000
+              path: /api/health
+              port: 3460
             periodSeconds: 10
-            failureThreshold: 5
-            timeoutSeconds: 5
-          envFrom:
-            - secretRef:
-                name: harness-demo-project-delegate-token   # HARNESS_DELEGATE_TOKEN
+            failureThreshold: 3
           env:
-            - name: HARNESS_ACCOUNT_ID
+            - name: JAVA_OPTS
+              value: "-Xms64M"
+            - name: ACCOUNT_ID
               value: __HARNESS_ACCOUNT_ID__
-            - name: HARNESS_ORG_ID
-              value: demo
-            - name: HARNESS_PROJECT_ID
-              value: harness_demo
-            - name: HARNESS_MANAGER_HOST_AND_PORT
+            - name: DELEGATE_TOKEN                # project-scoped token => project-level delegate
+              valueFrom:
+                secretKeyRef:
+                  name: harness-demo-project-delegate-token
+                  key: HARNESS_DELEGATE_TOKEN
+            - name: MANAGER_HOST_AND_PORT
               value: https://app.harness.io
-            - name: HARNESS_DELEGATE_NAME
+            - name: LOG_STREAMING_SERVICE_URL
+              value: https://app.harness.io/log-service/
+            - name: DEPLOY_MODE
+              value: KUBERNETES
+            - name: DELEGATE_NAME
               value: harness-demo-project-delegate
-            - name: HARNESS_DELEGATE_TAGS
-              value: harness-demo              # connectors select it by name (or this tag)
-            - name: POD_NAMESPACE
+            - name: DELEGATE_TYPE
+              value: KUBERNETES
+            - name: DELEGATE_NAMESPACE
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.namespace
-            - name: POD_SERVICE_ACCOUNT_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: spec.serviceAccountName
-            - name: HARNESS_INIT_SCRIPT
+            - name: DELEGATE_TAGS
+              value: harness-demo                # connectors select it by name (or this tag)
+            - name: NEXT_GEN
+              value: "true"
+            - name: INIT_SCRIPT
               value: ""

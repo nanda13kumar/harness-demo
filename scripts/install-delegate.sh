@@ -13,7 +13,7 @@
 set -euo pipefail
 
 KUBE_CONTEXT="${KUBE_CONTEXT:-minikube}"
-DELEGATE_IMAGE="${DELEGATE_IMAGE:-us-docker.pkg.dev/gar-prod-setup/harness-public/harness/delegate:3.9.0}"
+DELEGATE_IMAGE="${DELEGATE_IMAGE:-harness/delegate:26.11.90503}"   # full-featured delegate; see delegate/*.yaml
 NAMESPACE="harness-delegate-project"
 NAME="harness-demo-project-delegate"
 MANIFEST="$(cd "$(dirname "$0")/.." && pwd)/delegate/project-delegate.yaml"
@@ -45,9 +45,8 @@ install_delegate() {
   k rollout restart deployment "${NAME}" -n "${NAMESPACE}" >/dev/null
 
   log INFO "Waiting for the delegate to register (up to 5 minutes)"
-  if k rollout status deployment "${NAME}" -n "${NAMESPACE}" --timeout=300s; then
-    k logs -n "${NAMESPACE}" "deploy/${NAME}" --tail=200 | grep -m1 "registered delegate successfully" \
-      && log INFO "Registered. Check project harness-demo -> Project Settings -> Delegates for '${NAME}'"
+  if k rollout status deployment "${NAME}" -n "${NAMESPACE}" --timeout=540s; then
+    log INFO "Delegate pod is Ready. Check project harness-demo -> Project Settings -> Delegates for '${NAME}' (Connected)"
   else
     log ERROR "Delegate not ready. Logs: kubectl logs -n ${NAMESPACE} deploy/${NAME}"
     exit 1

@@ -92,6 +92,17 @@ Steps 1–4 and the account `minikube_account_delegate` connector were created t
 
 Check that the delegate is Connected under **Account Settings → Delegates** (`harness-delegate`).
 
+> **The delegate image must be the full-featured one.** The Harness-generated manifest had installed `harness/delegate:3.9.0`, which can't run CD artifact tasks (`DOCKER_ARTIFACT_TASK_NG Task type not supported`). It was replaced in place on 2026-12-02 with `delegate/account-delegate.yaml` (`harness/delegate:26.11.90503`, same name and token Secret):
+> ```bash
+> sed -e "s#__DELEGATE_IMAGE__#harness/delegate:26.11.90503#" -e "s#__HARNESS_ACCOUNT_ID__#<your-account-id>#" \
+>   delegate/account-delegate.yaml | kubectl apply -f -
+> ```
+
+**Verified 2026-12-02:**
+- Run #4 of `account-delegate-demo` succeeded: Build, Rolling Deployment and Smoke Test.
+- 2/2 pods run `nanda13kumar/demo-service:account-delegate-demo-4-ubuntu`.
+- `GET /` reports `delegate.scope=account` and the run's execution ID.
+
 ## 3. Pipeline 2: `project-delegate-demo` (org demo / project harness-demo)
 
 ### Org and project
@@ -152,6 +163,7 @@ Image tags are unique per pipeline: `nanda13kumar/demo-service:<app_name>-<build
 | Symptom | Cause / fix |
 |---|---|
 | CI stage won't start: *Harness Cloud not available / verify account* | Free accounts must be verified before using Harness Cloud. Follow the prompt in the UI. |
+| Deploy: *no eligible delegates … Task type not supported by delegate(s)* | The delegate runs the lightweight `harness/delegate:3.x` image. Use the full-featured image (see `delegate/*.yaml`). |
 | Project delegate isn't listed under Project Settings → Delegates | The token was created at account or org scope. Create it inside the project and run `install-delegate.sh install` again. |
 | Delegate crash-loops with `lookup app.harness.io: i/o timeout` | CoreDNS wasn't ready after a minikube restart. Delete the delegate pod. |
 | Connector test: *no eligible delegate* | The selector doesn't match the delegate name, or the delegate isn't Connected. |

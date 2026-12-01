@@ -69,7 +69,12 @@ Clean up the test service account's namespace afterwards, unless the real delega
 
 ## Lessons learned
 
-- 2026-12-01: This delegate binary (3.9.0) has no scope setting of its own; scope comes from the token. It does recognise `HARNESS_ORG_ID` and `HARNESS_PROJECT_ID` (found by searching the binary for strings), so the project manifest sets both. Unconfirmed whether they're required.
+- 2026-12-02: **Use the full-featured delegate image for CD** (`harness/delegate:<version shown as "Latest Delegate" in the UI>`, 26.11.90503 here; it has an arm64 build).
+  - The lightweight `harness/delegate:3.x` image registered, passed Kubernetes connector tests and showed Connected. But the CD stage failed with `DOCKER_ARTIFACT_TASK_NG Task type not supported by delegate(s)` / "no eligible delegates".
+  - The two images use different settings: 3.x uses `HARNESS_ACCOUNT_ID`, `HARNESS_DELEGATE_TOKEN` and health port 3000; the full image uses `ACCOUNT_ID`, `DELEGATE_TOKEN`, `DELEGATE_NAME` and health `/api/health` on port 3460.
+  - To swap in place: back up the deployment, keep the token Secret (map its key with `secretKeyRef`), keep the name so connector selectors still match, and `kubectl apply`. That removes the old settings, because the original was created with `kubectl apply`.
+  - Check in Harness: `POST /ng/api/delegate-setup/listDelegates` shows the replica `version` and `connected` status.
+- 2026-12-01 (3.x image, since replaced): This delegate binary (3.9.0) has no scope setting of its own; scope comes from the token. It does recognise `HARNESS_ORG_ID` and `HARNESS_PROJECT_ID` (found by searching the binary for strings), so the project manifest sets both. Unconfirmed whether they're required.
 - 2026-11-30: After `minikube start` on a 3-node cluster, CoreDNS restarts last. Pods that resolve DNS at startup, such as the delegate, can crash-loop until it's back. Check from each node with a busybox `nslookup` before blaming the delegate.
 - 2026-12-01: `kubectl auth can-i --as` plus a real apply, rollout and undo while impersonating proves the Role before any Harness setup exists. It caught nothing missing for a plain Deployment + Service rolling deploy.
 - 2026-12-01: A server-side dry run (`--dry-run=server`) of a manifest whose namespace doesn't exist yet fails with NotFound for the objects inside it. That's expected. Use a client dry run for render checks.
