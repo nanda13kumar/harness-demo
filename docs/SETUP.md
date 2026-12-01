@@ -31,35 +31,34 @@ YAML lives in `.harness/account/` (shared) and `.harness/projects/<project>/`.
 
 **Account Settings → Account Resources → Secrets → + New Secret → Text**
 
-| Identifier | Value |
+| Identifier (as created) | Value |
 |---|---|
-| `github_pat` | GitHub PAT |
-| `dockerhub_pat` | Docker Hub access token |
+| `harness_demo_account_gh` | GitHub PAT |
+| `harness_demo_account_dockerhub` | Docker Hub access token |
 
 ### Connectors
 
 **Account Settings → Account Resources → Connectors → + New Connector.** Use these exact identifiers. The YAML is in `.harness/account/connectors/`.
 
-**`github_connector` (GitHub)**
+**`Github` (GitHub, already created)**
 
 | Field | Value |
 |---|---|
 | URL type | Account |
-| URL | `https://github.com/nanda13kumar` |
-| Test repository | `harness-demo` |
+| URL | `https://github.com/`. Because of this, repo names include the owner: `nanda13kumar/harness-demo` |
 | Username | `nanda13kumar` |
-| Token | `github_pat` |
-| API access | Enabled, token `github_pat` |
+| Token | `harness_demo_account_gh` |
+| API access | Enabled, same token |
 | Connectivity mode | **Connect through Harness Platform** (Harness Cloud builds require this) |
 
-**`dockerhub_connector` (Docker Registry)**
+**`nanda13kumar_dockerhub` (Docker Registry, already created)**
 
 | Field | Value |
 |---|---|
 | Provider type | DockerHub |
 | URL | `https://index.docker.io/v2/` |
 | Username | `nanda13kumar` |
-| Password | `dockerhub_pat` |
+| Password | `harness_demo_account_dockerhub` |
 | Connectivity mode | **Connect through Harness Platform** |
 
 **`minikube_account_delegate` (Kubernetes cluster)**
@@ -73,7 +72,7 @@ Click **Test** on each connector.
 
 ### Templates
 
-**Account Settings → Account Resources → Templates → + New Template → Import From Git.** Connector `github_connector`, repo `harness-demo`, branch `main`:
+**Account Settings → Account Resources → Templates.** Created through the API (inline) on 2026-12-01. To recreate them by hand, use Import From Git with connector `Github`, repo `nanda13kumar/harness-demo`, branch `main`:
 
 | Template | YAML path |
 |---|---|
@@ -87,7 +86,9 @@ All in **Default Project**. Create each entity, switch to **YAML**, and paste th
 1. **Environments → + New Environment:** paste `environments/dev.yaml`.
 2. Environment **dev → Infrastructure Definitions → +:** paste `infrastructures/minikube_account_delegate.yaml`.
 3. **Services → + New Service:** paste `services/account_delegate_demo.yaml`.
-4. **Pipelines → + Create → Import From Git:** connector `account.github_connector`, repo `harness-demo`, branch `main`, path `.harness/projects/default_project/pipelines/account-delegate-demo.yaml`.
+4. **Pipelines → + Create → Import From Git:** connector `account.Github`, repo `nanda13kumar/harness-demo`, branch `main`, path `.harness/projects/default_project/pipelines/account-delegate-demo.yaml`.
+
+Steps 1–4 and the account `minikube_account_delegate` connector were created through the Harness API on 2026-12-01 (see the `harness-cicd` skill for the calls).
 
 Check that the delegate is Connected under **Account Settings → Delegates** (`harness-delegate`).
 

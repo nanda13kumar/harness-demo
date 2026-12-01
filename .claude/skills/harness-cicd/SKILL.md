@@ -67,14 +67,37 @@ grep -rniE "dckr_pat|ghp_|github_pat_[A-Za-z0-9]|HARNESS_DELEGATE_TOKEN: " --exc
 
 Update `docs/SETUP.md` whenever an entity, identifier or connector field changes. It's the user's click-path.
 
+## Harness REST API (verified 2026-12-01 with a personal access token)
+
+The token is in `~/.harness/token` (mode 600, never echoed). Account ID = second dot-separated field of the token. Header: `x-api-key`.
+
+| Action | Call |
+|---|---|
+| Who am I | `GET /ng/api/user/currentUser?accountIdentifier=` |
+| List or test connectors | `GET /ng/api/connectors?accountIdentifier=[&orgIdentifier=&projectIdentifier=]`; `POST /ng/api/connectors/testConnection/<id>?…` |
+| Create connector | `POST /ng/api/connectors?…`, JSON body (YAML converted to JSON) |
+| Create step template | `POST /template/api/templates?accountIdentifier=&isNewTemplate=true&storeType=INLINE`, body = template YAML (`Content-Type: application/yaml`) |
+| Environment / infrastructure / service | `POST /ng/api/environmentsV2` / `infrastructures` / `servicesV2`. JSON with `identifier`, `name`, `orgIdentifier`, `projectIdentifier`, the full `yaml` as a string, plus `type` (env), or `environmentRef`, `type`, `deploymentType` (infra) |
+| Import pipeline from Git | `POST /pipeline/api/pipelines/import?…&connectorRef=&repoName=&branch=&filePath=&isHarnessCodeRepo=false&pipelineIdentifier=`, JSON `{pipelineName, pipelineDescription}` |
+| Create pipeline inline (good for schema probes) | `POST /pipeline/api/pipelines/v2?…&storeType=INLINE`, YAML body. Schema errors list the allowed enum values |
+| Run pipeline | `POST /pipeline/api/pipeline/execute/<id>?…&moduleType=cd&branch=main`, YAML runtime-input body |
+| Run status | `GET /pipeline/api/pipelines/execution/v2/<planExecutionId>?…`; `data.pipelineExecutionSummary.status` and `layoutNodeMap[*].status` |
+
+The Git import's error only says "could not be parsed" for a bad step. Re-submit the same YAML inline to get the real schema error.
+
 ## Unverified assumptions (confirm in Harness, then move them to lessons learned)
 
 - An org-scoped delegate token registers the delegate at org scope. The manifest also sets `HARNESS_ORG_ID`.
 - Org-level service accounts can be bound in a project's access control.
-- The Execute Pipeline API path `/gateway/pipeline/api/pipeline/execute/<id>` with `branch=` for remote pipelines.
 
 ## Lessons learned
 
+- 2026-12-01: **Harness CI Run steps see pipeline variables as environment variables** (`app_name` was set during `mvn test`). Spring Boot binds an env var `app_name` onto the property `app.name`, so an "outside Harness" test failed only in CI. Tests must pin the properties they assume (`@SpringBootTest(properties=…)` outranks env vars). Reproduce locally with `docker run -e app_name=… maven:… mvn test`.
+- 2026-12-01: Step logs come from `GET /gateway/log-service/blob?accountID=<acc>&key=<url-encoded logBaseKey>` (same `x-api-key`). Each line is JSON with an `out` field. Get the `logBaseKey` from `execution/v2/<id>?stageNodeId=<stage nodeUuid>&renderFullBottomGraph=true` → `executionGraph.nodeMap`.
+- 2026-12-01: The Kubernetes rolling step type is **`K8sRollingDeploy`** (rollback: `K8sRollingRollback`), not `K8sRollingDeployment`. A local YAML parse can't catch enum mistakes; only Harness schema validation does.
+- 2026-12-01: A GitHub connector of type Account whose URL is `https://github.com/` (not `…/<owner>`) needs `repoName: <owner>/<repo>` everywhere: codebase, manifest store, import.
+- 2026-12-01: Use the identifiers the user actually created (`account.Github`, `account.nanda13kumar_dockerhub`, secret `account.harness_demo_account_dockerhub`). List them through the API rather than assuming them from the docs.
+- 2026-12-01: A connector's stored status can be stale (it showed FAILURE while a fresh test passed). Re-test before debugging.
 - 2026-12-01: The project ID is in the Harness URL (`/orgs/<org>/projects/<project>/`). Read it from there; don't assume one. An early version assumed `harness_demo` when the real one was `default_project`.
 - 2026-12-01: An empty *Project Settings → Delegates* page doesn't mean "no delegate". Account- and org-level delegates appear only at their own scope.
 - 2026-12-01: On the free plan, put shared connectors, secrets and templates at **account** scope so pipelines in different orgs can reuse them. Custom roles and resource groups (docs/RBAC.md) wait for a paid tier.

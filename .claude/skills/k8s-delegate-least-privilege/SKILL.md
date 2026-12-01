@@ -64,6 +64,7 @@ Clean up the test service account's namespace afterwards, unless the real delega
 | Crash loop, `lookup app.harness.io: i/o timeout` | The delegate started before CoreDNS was ready after a minikube restart. Delete the pod. |
 | Delegate missing from the expected Delegates page | The token was created at the wrong scope. Look at the account, org and project pages. |
 | Connector test: *no eligible delegate* | The selector doesn't match the delegate's tags (`HARNESS_DELEGATE_TAGS`, `dev` here). |
+| Connector test: `exit status 126`, delegate log `Text file busy` | Two tasks downloaded the same plugin (`kubernetes-connector-validator`) at the same time on first use (the create-time validation plus a manual test). Re-test once the download finishes. |
 | Deploy: namespace not found | Run `scripts/demo-env.sh create <profile>`. The project delegate can't create namespaces by design. |
 
 ## Lessons learned

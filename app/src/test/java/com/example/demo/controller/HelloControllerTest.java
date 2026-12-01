@@ -13,9 +13,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class HelloControllerTest {
 
-    /** Started without Harness metadata, e.g. `docker run` on a laptop. */
+    /**
+     * Started without Harness metadata, e.g. `docker run` on a laptop.
+     * The defaults are pinned explicitly: test properties outrank environment variables,
+     * so the test stays deterministic even where the CI step exports variables such as
+     * app_name (Harness CI does, and Spring binds app_name onto app.name).
+     */
     @Nested
-    @SpringBootTest
+    @SpringBootTest(properties = {
+            "app.name=demo-service",
+            "app.version=v1",
+            "app.delegate.scope=none",
+            "app.delegate.name=none",
+            "app.deployment.pipeline=none"})
     @AutoConfigureMockMvc
     class WithoutHarnessMetadata {
 
