@@ -1,0 +1,22 @@
+# Account-level GitHub connector, as created in the Harness UI (shared by both pipelines).
+# URL is github.com itself, so repoName must include the owner: nanda13kumar/harness-demo.
+# Token secret: account-level "harness_demo_account_gh" (GitHub PAT).
+connector:
+  name: Github
+  identifier: Github
+  type: Github
+  spec:
+    url: https://github.com/
+    type: Account
+    authentication:
+      type: Http
+      spec:
+        type: UsernameToken
+        spec:
+          username: nanda13kumar
+          tokenRef: harness_demo_account_gh
+    apiAccess:
+      type: Token
+      spec:
+        tokenRef: harness_demo_account_gh
+    executeOnDelegate: false   # through the Harness platform (needed for Harness Cloud builds)

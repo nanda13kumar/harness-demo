@@ -14,8 +14,8 @@ service:
               store:
                 type: Github
                 spec:
-                  connectorRef: account.github_connector
-                  repoName: harness-demo
+                  connectorRef: account.Github
+                  repoName: nanda13kumar/harness-demo
                   gitFetchType: Branch
                   branch: main
                   paths:
@@ -31,7 +31,7 @@ service:
             - identifier: dockerhub_demo_service
               type: DockerRegistry
               spec:
-                connectorRef: account.dockerhub_connector
+                connectorRef: account.nanda13kumar_dockerhub
                 imagePath: nanda13kumar/demo-service
                 # Image built by this same run: <app>-<build #>-<os> (unique per pipeline)
                 tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-<+pipeline.variables.os_variant>

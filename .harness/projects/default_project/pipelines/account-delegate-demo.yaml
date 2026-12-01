@@ -17,8 +17,8 @@ pipeline:
   properties:
     ci:
       codebase:
-        connectorRef: account.github_connector
-        repoName: harness-demo
+        connectorRef: account.Github
+        repoName: nanda13kumar/harness-demo
         build: <+input>
   variables:
     # Fixed per pipeline: identify this app and the delegate that deploys it
@@ -70,7 +70,7 @@ pipeline:
                   name: Unit Tests
                   identifier: Unit_Tests
                   spec:
-                    connectorRef: account.dockerhub_connector
+                    connectorRef: account.nanda13kumar_dockerhub
                     image: maven:3.9.11-eclipse-temurin-21
                     shell: Sh
                     command: |
@@ -99,7 +99,7 @@ pipeline:
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.harness_demo_account_dockerhub")>
               - step:
                   name: Build and Push CentOS
                   identifier: Build_and_Push_CentOS
@@ -117,7 +117,7 @@ pipeline:
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.harness_demo_account_dockerhub")>
     # ------------------------------------------------------------------ CD
     - stage:
         name: Deploy to Minikube

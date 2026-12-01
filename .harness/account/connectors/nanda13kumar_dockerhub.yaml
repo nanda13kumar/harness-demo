@@ -1,0 +1,15 @@
+# Account-level Docker Hub connector, as created in the Harness UI (shared by both pipelines).
+# Password secret: account-level "harness_demo_account_dockerhub" (Docker Hub access token).
+connector:
+  name: nanda13kumar_dockerhub
+  identifier: nanda13kumar_dockerhub
+  type: DockerRegistry
+  spec:
+    dockerRegistryUrl: https://index.docker.io/v2/
+    providerType: DockerHub
+    auth:
+      type: UsernamePassword
+      spec:
+        username: nanda13kumar
+        passwordRef: harness_demo_account_dockerhub
+    executeOnDelegate: false
