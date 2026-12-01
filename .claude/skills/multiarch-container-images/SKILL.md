@@ -38,6 +38,8 @@ curl localhost:8080/   # "os" shows which target (Ubuntu 24.04 / CentOS Stream 9
 
 ## Lessons learned
 
+- 2026-12-01: In Harness Cloud CI, the buildx and QEMU multi-arch build of both platforms completed in about 2 minutes. The push failed with `401 … access token has insufficient scopes`: `docker login` succeeds with a **read-only** Docker Hub token, and the push fails later. The token behind `account.harness_demo_account_dockerhub` must have **Read & Write** scope.
+
 - 2026-12-01: Two pipelines push to one Docker Hub repository, so CI tags are `<app_name>-<build #>-<os>`. The shared template no longer pushes `latest-<os>`, because concurrent pipelines would overwrite it. Manual pushes use semantic versions (`PUSH=true TAG=1.1.0 ./build.sh`; 1.1.0 = delegate-aware response).
 - 2026-11-30: There's no local JDK or Maven on this Mac. All Java builds and tests go through the Dockerfile's build stage. That's also the CI story: the same Dockerfile everywhere.
 - 2026-11-30: Docker Desktop may be stopped. `open -a Docker` and wait for `docker info` before building.
