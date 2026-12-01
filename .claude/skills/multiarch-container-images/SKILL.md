@@ -38,6 +38,7 @@ curl localhost:8080/   # "os" shows which target (Ubuntu 24.04 / CentOS Stream 9
 
 ## Lessons learned
 
+- 2026-12-01: Two pipelines push to one Docker Hub repository, so CI tags are `<app_name>-<build #>-<os>`. The shared template no longer pushes `latest-<os>`, because concurrent pipelines would overwrite it. Manual pushes use semantic versions (`PUSH=true TAG=1.1.0 ./build.sh`; 1.1.0 = delegate-aware response).
 - 2026-11-30: There's no local JDK or Maven on this Mac. All Java builds and tests go through the Dockerfile's build stage. That's also the CI story: the same Dockerfile everywhere.
 - 2026-11-30: Docker Desktop may be stopped. `open -a Docker` and wait for `docker info` before building.
 - 2026-11-30: When running two test containers, give each an explicit, different host port. A port derived from the name length collided because "ubuntu" and "centos" are both 6 letters.

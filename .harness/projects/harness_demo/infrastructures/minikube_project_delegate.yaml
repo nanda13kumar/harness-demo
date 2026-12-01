@@ -1,13 +1,13 @@
 infrastructureDefinition:
-  name: minikube
-  identifier: minikube
+  name: minikube_project_delegate
+  identifier: minikube_project_delegate
   orgIdentifier: demo
   projectIdentifier: harness_demo
   environmentRef: dev
   deploymentType: Kubernetes
   type: KubernetesDirect
   spec:
-    connectorRef: org.minikube_k8s
-    namespace: demo
+    connectorRef: minikube_project_delegate
+    namespace: project-delegate-demo           # created by: scripts/demo-env.sh create project
     releaseName: release-<+INFRA_KEY_SHORT_ID>
   allowSimultaneousDeployments: false

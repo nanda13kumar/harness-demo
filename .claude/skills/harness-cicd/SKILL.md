@@ -11,13 +11,17 @@ description: Write, change or review Harness (harness.io) NG YAML in this repo -
 2. Check the **scope** of every entity (table below). The scope decides the reference prefix.
 3. If you can't validate inside Harness (no API key or UI access), say so explicitly in your report. Local checks prove syntax, not Harness schema.
 
-## Scope model used in this repo
+## Scope model used in this repo (free plan, two pipelines)
 
-| Entity | Scope | Identifier fields | Referenced as |
-|---|---|---|---|
-| Connectors, secrets, step templates, delegate | Org `demo` | `orgIdentifier: demo`, **no** `projectIdentifier` | `org.<id>`, `<+secrets.getValue("org.<id>")>` |
-| Pipeline, service, environment, infrastructure | Project `harness_demo` | both identifiers | bare `<id>` |
-| User groups, service account | Org `demo` | n/a (UI or Terraform) | `org.demo_tech_leads` |
+| Entity | Scope | File location | Identifier fields | Referenced as |
+|---|---|---|---|---|
+| GitHub and Docker Hub connectors, secrets, step templates, k8s connector to the account delegate | Account | `.harness/account/` | **neither** org nor project | `account.<id>`, `<+secrets.getValue("account.<id>")>` |
+| `account-delegate-demo` pipeline, service, env, infra | `default` / `default_project` | `.harness/projects/default_project/` | both | bare `<id>` |
+| `project-delegate-demo` pipeline, service, env, infra, k8s connector to the project delegate | `demo` / `harness_demo` | `.harness/projects/harness_demo/` | both | bare `<id>` |
+
+- **The two pipelines are generated from one definition.** They differ only in app name, delegate variables, k8s connector and the Approval stage.
+- When editing, change both, or better, regenerate both from one script, so they can't drift.
+- Account-level files have no org or project identifiers.
 
 Rules:
 - A reference to a higher scope **must** carry the prefix (`org.` or `account.`). Same-scope references are bare. A connector at org scope refers to an org secret by its bare ID.
@@ -25,6 +29,11 @@ Rules:
 - Identifiers match `^[a-zA-Z_][0-9a-zA-Z_]*$`: **no hyphens**. Display names may contain hyphens (project name `harness-demo`, identifier `harness_demo`).
 
 ## Conventions
+
+- **Fixed pipeline variables (not `<+input>`) carry per-pipeline identity:** `app_name`, `delegate_scope`, `delegate_name`.
+  - The shared `k8s/values.yaml` reads them, so one manifest set serves both pipelines.
+  - Image tags are `<app_name>-<sequenceId>-<os>`. `sequenceId` restarts at 1 in every pipeline, so tags would collide in a shared repository without the prefix.
+  - Don't push floating tags (`latest-*`) from shared templates; parallel pipelines overwrite each other's.
 
 - **Runtime inputs:** `<+input>`, optionally `.default(x)` and `.allowedValues(a,b)`. Don't put commas inside `.default()` (for example a platform list). Pass such values from the caller instead.
 - **Step templates:** every field the caller should set is `<+input>`. The caller supplies `templateInputs` that mirror the template's `spec` shape (`type` plus the same nesting). Secrets go in as `<+secrets.getValue("org.x")>` values, never as plain text.
@@ -36,7 +45,9 @@ Rules:
   - Use `{{int .Values.n}}` for numbers.
   - The delegate can't create namespaces here, so manifests never include a `Namespace`.
 - **Failure strategy:** CD stages use `StageRollback` on `AllErrors`, with `K8sRollingRollback` in `rollbackSteps`.
-- **Approvals:** `HarnessApproval` with `approvers.userGroups` using the scoped ID, and `disallowPipelineExecutor: true` (separation of duties).
+- **Approvals:** `HarnessApproval` with `approvers.userGroups` using the scoped ID.
+  - With real users: a tech-lead group, and `disallowPipelineExecutor: true` (separation of duties).
+  - On the free plan with a single user: `_project_all_users` and `false`. Comment it as temporary.
 - **Selective runs:** keep `allowStageExecutions: true`; the rollback demo relies on it.
 - **Git Experience:** pipelines and templates are imported from `main`. A change in Git only becomes live after it's pushed, and remote entities re-read the branch.
 
@@ -45,9 +56,10 @@ Rules:
 ```bash
 # 1. YAML parses (no python yaml module on this machine; ruby has it built in)
 ruby -ryaml -e 'Dir.glob([".harness/**/*.yaml","k8s/values.yaml"]).each{|f| YAML.load_file(f)}; puts "ok"'
-# 2. Scope consistency: every org-scoped ref has the prefix, identifiers are uniform
-grep -rn "orgIdentifier\|projectIdentifier" .harness | sort
-grep -rn "connectorRef\|templateRef\|getValue\|userGroups" -A1 .harness
+# 2. Structure and scope: stage order, fixed vars, no identifiers in account files, ref prefixes
+ruby -ryaml -e 'Dir.glob(".harness/projects/*/pipelines/*.yaml").each{|f| p=YAML.load_file(f)["pipeline"]; puts f, p["stages"].map{|s| s["stage"]["identifier"]}.join(" -> ")}'
+ruby -ryaml -e 'Dir.glob(".harness/account/**/*.yaml").each{|f| y=YAML.load_file(f); k=y.keys[0]; abort f if y[k]["orgIdentifier"]||y[k]["projectIdentifier"]}; puts "account ok"'
+grep -rhoE "(connectorRef|templateRef): \S+|getValue\(\"[^\"]+\"\)" .harness | sort | uniq -c
 # 3. No secrets or personal data (public repo)
 grep -rniE "dckr_pat|ghp_|github_pat_[A-Za-z0-9]|HARNESS_DELEGATE_TOKEN: " --exclude-dir=.git . || echo clean
 # 4. Render the k8s manifests and apply them while impersonating the delegate (see k8s-delegate-least-privilege)
@@ -65,3 +77,5 @@ Update `docs/SETUP.md` whenever an entity, identifier or connector field changes
 
 - 2026-12-01: The project ID is in the Harness URL (`/orgs/<org>/projects/<project>/`). Read it from there; don't assume one. An early version assumed `harness_demo` when the real one was `default_project`.
 - 2026-12-01: An empty *Project Settings → Delegates* page doesn't mean "no delegate". Account- and org-level delegates appear only at their own scope.
+- 2026-12-01: On the free plan, put shared connectors, secrets and templates at **account** scope so pipelines in different orgs can reuse them. Custom roles and resource groups (docs/RBAC.md) wait for a paid tier.
+- 2026-12-01: Restructuring the YAML: generate the per-pipeline files from one Python definition, then verify the stage order and reference counts with the ruby and grep checks. That caught nothing wrong, but it makes drift impossible to miss.

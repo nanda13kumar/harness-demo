@@ -5,30 +5,37 @@ See the [repo README](../README.md) for the Harness CI/CD pipeline.
 
 A minimal Spring Boot 3.5 / Java 21 microservice for CI/CD demos.
 
-It returns its **version**, **hostname** (the pod name in Kubernetes), **base OS** and **CPU architecture**, so you can see which version, which pod and which architecture answered a request. This makes rollouts and multi-arch deploys visible.
+It returns its **app name**, **version**, **hostname** (the pod name in Kubernetes), **base OS**, **CPU architecture**, **start time**, and **which Harness delegate deployed it** (scope and name, plus the org, project, pipeline and build), so you can see which version, which pod and which architecture answered a request. This makes rollouts and multi-arch deploys visible.
 
 ## Architecture
 
 ```
 src/main/java/com/example/demo/
-├── DemoApplication.java              # Spring Boot entry point
-└── controller/HelloController.java   # GET /  -> message, version, hostname, os, arch
+├── DemoApplication.java              # Spring Boot entry point (+ @ConfigurationPropertiesScan)
+├── config/AppProperties.java         # typed deployment metadata (app.*), from env vars
+├── runtime/RuntimeInfo.java          # hostname, OS, CPU arch, start time
+├── api/HelloResponse.java            # response record (stable JSON field order)
+└── controller/HelloController.java   # GET /
 src/main/resources/application.properties   # port, APP_VERSION, probes, log format
-src/test/java/.../HelloControllerTest.java  # endpoint + liveness/readiness tests
+src/test/java/.../HelloControllerTest.java  # GET / with and without Harness metadata, probes
+src/test/java/.../RuntimeInfoTest.java      # os-release parsing
 Dockerfile                            # multi-stage, multi-arch, ubuntu/centos targets
 build.sh                              # docker buildx wrapper
 ```
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /` | `{"message","version","hostname","os","arch"}` |
+| `GET /` | `{"message","app","version","hostname","os","arch","startedAt","delegate":{scope,name},"deployment":{…}}` |
 | `GET /actuator/health/liveness` | Kubernetes liveness probe |
 | `GET /actuator/health/readiness` | Kubernetes readiness probe |
 | `GET /actuator/health`, `/actuator/info` | General health and info |
 
 | Env var | Default | Effect |
 |---|---|---|
+| `APP_NAME` | `demo-service` | Value of `app` in `GET /` |
 | `APP_VERSION` | `v1` | Value of `version` in `GET /` |
+| `DELEGATE_SCOPE`, `DELEGATE_NAME` | `none` | `delegate` block (set by the Harness pipeline) |
+| `HARNESS_ORG`, `HARNESS_PROJECT`, `HARNESS_PIPELINE`, `HARNESS_EXECUTION_ID`, `BUILD_NUMBER` | `none` | `deployment` block |
 | `JAVA_OPTS` | `-XX:MaxRAMPercentage=75.0` | Extra JVM flags |
 
 ## Docker image

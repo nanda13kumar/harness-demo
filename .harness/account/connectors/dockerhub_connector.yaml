@@ -1,9 +1,8 @@
-# Org-level connector (owned by DevOps, used by projects).
-# Requires org-level secret "dockerhub_pat" (Docker Hub access token, Read & Write).
+# Account-level connector, shared by both demo pipelines.
+# Requires account-level secret "dockerhub_pat" (Docker Hub access token, Read & Write).
 connector:
   name: dockerhub_connector
   identifier: dockerhub_connector
-  orgIdentifier: demo
   type: DockerRegistry
   spec:
     dockerRegistryUrl: https://index.docker.io/v2/

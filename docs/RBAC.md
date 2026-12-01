@@ -1,4 +1,11 @@
-# Access control: least privilege for the `demo` org
+# Access control: least privilege for the `demo` org (phase 2)
+
+> **Status: deferred until a paid license is available.** Custom roles, resource groups and multiple user groups depend on the Harness tier. The current setup (two pipelines, account-level and project-level delegates) runs on the free plan without this.
+>
+> When you get to this, three things need adapting:
+> - **Shared connectors, secrets and templates now live at account scope.** So `rg_org_shared` and `org_shared_consumer` should target account resources, through an account-level resource group and role.
+> - **The project pipeline's Approval stage currently uses `_project_all_users`** with `disallowPipelineExecutor: false`. Switch it to `org.demo_tech_leads` with `true`.
+> - **The delegate in the demo project is now project-level** (`harness-demo-project-delegate`), not an org-level `demo-dev-delegate`. DevOps manages it through a project binding, or the org binding that includes child scopes.
 
 This sets up a small version of an enterprise team, scoped to org `demo` and project `harness_demo`:
 

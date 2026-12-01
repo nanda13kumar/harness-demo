@@ -1,20 +1,20 @@
 service:
-  name: demo-service
-  identifier: demo_service
-  orgIdentifier: demo
-  projectIdentifier: harness_demo
+  name: account-delegate-demo
+  identifier: account_delegate_demo
+  orgIdentifier: default
+  projectIdentifier: default_project
   serviceDefinition:
     type: Kubernetes
     spec:
       manifests:
         - manifest:
-            identifier: demo_service_manifests
+            identifier: account_delegate_demo_manifests
             type: K8sManifest
             spec:
               store:
                 type: Github
                 spec:
-                  connectorRef: org.github_connector
+                  connectorRef: account.github_connector
                   repoName: harness-demo
                   gitFetchType: Branch
                   branch: main
@@ -31,7 +31,7 @@ service:
             - identifier: dockerhub_demo_service
               type: DockerRegistry
               spec:
-                connectorRef: org.dockerhub_connector
+                connectorRef: account.dockerhub_connector
                 imagePath: nanda13kumar/demo-service
-                # Image built by this same run, in the OS variant chosen at run time
-                tag: <+pipeline.sequenceId>-<+pipeline.variables.os_variant>
+                # Image built by this same run: <app>-<build #>-<os> (unique per pipeline)
+                tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-<+pipeline.variables.os_variant>

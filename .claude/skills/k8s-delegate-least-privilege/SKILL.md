@@ -14,21 +14,27 @@ A delegate has **two independent permission layers**. Least privilege needs both
 
 Harness's generated manifest binds the delegate to `cluster-admin`. **Never ship that.** If anyone can trigger a deploy, they effectively control the whole cluster.
 
-## Pattern in this repo
+## Pattern in this repo (two profiles in `scripts/demo-env.sh`)
 
-- The delegate `demo-dev-delegate` runs in namespace `harness-delegate-dev` as service account `demo-dev-delegate`, with **no ClusterRoleBinding of its own**.
-- `scripts/demo-env.sh create` gives it a Role `harness-deployer` in `demo` covering:
+| Profile | Delegate (Harness scope) | Its service account | App namespace | Cluster-wide rights |
+|---|---|---|---|---|
+| `account` | `harness-delegate` (account) | `harness:default` | `account-delegate-demo` | **cluster-admin**: Harness-generated manifest, kept for the contrast |
+| `project` | `harness-demo-project-delegate` (project `harness_demo`) | `harness-delegate-project:harness-demo-project-delegate` | `project-delegate-demo` | none |
+
+- `demo-env.sh status <profile>` prints the permission check, and warns when the service account has `cluster-admin`.
+- To tighten the account delegate: delete the `harness-cluster-admin` ClusterRoleBinding. Its namespace Role is already in place.
+- `scripts/demo-env.sh create <profile>` gives the delegate a Role `harness-deployer` in that profile's namespace, covering:
   - deployments and their scale: full access
   - replicasets, pods, pod logs and events: read-only
   - services, configmaps and secrets: full access (Harness stores release history in them)
-- It also gets a ClusterRole with `get` on **only** the `demo` namespace, using `resourceNames`.
+- It also gets a ClusterRole with `get` on **only** that namespace, using `resourceNames`.
 - The namespace and the delegate's permissions are created and deleted together, so `delete` can't leave orphaned permissions behind.
 - The token never touches disk. `install-delegate.sh` reads it with hidden input and pipes it into `kubectl create secret ... --dry-run=client -o yaml | kubectl apply -f -`.
 
 ## Extending permissions (when a deploy fails with `forbidden`)
 
 1. Read the exact verb, resource and API group from the error.
-2. Add **only that** rule to the Role in `scripts/demo-env.sh`, then run `create` again (it's idempotent).
+2. Add **only that** rule to the Role in `scripts/demo-env.sh`, then run `create <profile>` again (it's idempotent).
 3. Re-run the verification below. Never fall back to `cluster-admin` or wildcard (`*`) rules.
 
 ## Verification (do this; don't reason about it)
@@ -36,17 +42,18 @@ Harness's generated manifest binds the delegate to `cluster-admin`. **Never ship
 No token is needed. Create just the service account and impersonate it:
 
 ```bash
-AS=system:serviceaccount:harness-delegate-dev:demo-dev-delegate
-kubectl create ns harness-delegate-dev --dry-run=client -o yaml | kubectl apply -f -
-kubectl create sa demo-dev-delegate -n harness-delegate-dev --dry-run=client -o yaml | kubectl apply -f -
-scripts/demo-env.sh create && scripts/demo-env.sh status      # prints the yes/no permission check
-kubectl apply --as=$AS -f <rendered manifests>                 # must succeed in demo
-kubectl rollout status deploy/demo-service -n demo --as=$AS
-kubectl rollout undo  deploy/demo-service -n demo --as=$AS     # rollback path
-kubectl create ns sneaky --as=$AS                              # must be Forbidden
+AS=system:serviceaccount:harness-delegate-project:harness-demo-project-delegate
+kubectl create ns harness-delegate-project --dry-run=client -o yaml | kubectl apply -f -
+kubectl create sa harness-demo-project-delegate -n harness-delegate-project --dry-run=client -o yaml | kubectl apply -f -
+scripts/demo-env.sh create project && scripts/demo-env.sh status project   # yes/no permission check
+kubectl apply --as=$AS -f <rendered manifests>                              # must succeed in project-delegate-demo
+kubectl rollout status deploy/project-delegate-demo -n project-delegate-demo --as=$AS
+kubectl rollout undo  deploy/project-delegate-demo -n project-delegate-demo --as=$AS   # rollback path
+kubectl scale deploy/account-delegate-demo -n account-delegate-demo --replicas=3 --as=$AS  # must be Forbidden
+kubectl create ns sneaky --as=$AS                                           # must be Forbidden
 ```
 
-Expected permission check: `create deployments -n demo` yes, `get namespace/demo` yes, everything else no.
+Expected permission check for `project`: yes only for its own namespace, everything else no. For `account`: yes everywhere, plus the cluster-admin warning.
 
 Clean up the test service account's namespace afterwards, unless the real delegate is installed there.
 
@@ -57,10 +64,11 @@ Clean up the test service account's namespace afterwards, unless the real delega
 | Crash loop, `lookup app.harness.io: i/o timeout` | The delegate started before CoreDNS was ready after a minikube restart. Delete the pod. |
 | Delegate missing from the expected Delegates page | The token was created at the wrong scope. Look at the account, org and project pages. |
 | Connector test: *no eligible delegate* | The selector doesn't match the delegate's tags (`HARNESS_DELEGATE_TAGS`, `dev` here). |
-| Deploy: namespace not found | Run `scripts/demo-env.sh create`. The delegate can't create namespaces by design. |
+| Deploy: namespace not found | Run `scripts/demo-env.sh create <profile>`. The project delegate can't create namespaces by design. |
 
 ## Lessons learned
 
+- 2026-12-01: This delegate binary (3.9.0) has no scope setting of its own; scope comes from the token. It does recognise `HARNESS_ORG_ID` and `HARNESS_PROJECT_ID` (found by searching the binary for strings), so the project manifest sets both. Unconfirmed whether they're required.
 - 2026-11-30: After `minikube start` on a 3-node cluster, CoreDNS restarts last. Pods that resolve DNS at startup, such as the delegate, can crash-loop until it's back. Check from each node with a busybox `nslookup` before blaming the delegate.
 - 2026-12-01: `kubectl auth can-i --as` plus a real apply, rollout and undo while impersonating proves the Role before any Harness setup exists. It caught nothing missing for a plain Deployment + Service rolling deploy.
 - 2026-12-01: A server-side dry run (`--dry-run=server`) of a manifest whose namespace doesn't exist yet fails with NotFound for the objects inside it. That's expected. Use a client dry run for render checks.

@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# demo-env.sh - prepare or tear down the demo namespace on the minikube cluster.
+# demo-env.sh - prepare or tear down a demo app namespace on the minikube cluster.
 #
-# Usage: ./scripts/demo-env.sh <create|delete|status>
-#   create : create the demo namespace (idempotent) and grant the Harness delegate
+# Usage: ./scripts/demo-env.sh <create|delete|status> <account|project>
+#   profile account : namespace account-delegate-demo, deployed by the existing
+#                     account-level delegate "harness-delegate" (ns harness, SA default)
+#   profile project : namespace project-delegate-demo, deployed by the project-level
+#                     delegate "harness-demo-project-delegate" (ns harness-delegate-project)
+#
+#   create : create the namespace (idempotent) and grant the profile's delegate
 #            deploy rights in THIS namespace only (Role + RoleBinding), plus
 #            read access to this one Namespace object (needed by Harness' namespace check)
 #   delete : gracefully remove the demo namespace:
@@ -10,34 +15,47 @@
 #              2. wait for pods to terminate
 #              3. delete the namespace (its Role/RoleBinding go with it) and the
 #                 cluster-scoped namespace-reader grant
-#   status : show what is running in the demo namespace and what the delegate may do
+#   status : show what is running in the namespace and what the delegate may do
 #
 # Optional env overrides:
-#   NAMESPACE (default: demo)                  - must match the Harness infrastructure definition
-#   KUBE_CONTEXT (default: minikube)           - pinned so the script never touches another cluster
-#   TIMEOUT (default: 120s)                    - wait limit for pod termination / namespace deletion
-#   DELEGATE_NAMESPACE (default: harness-delegate-dev)
-#   DELEGATE_SA (default: demo-dev-delegate)   - service account the delegate runs as
+#   KUBE_CONTEXT (default: minikube) - pinned so the script never touches another cluster
+#   TIMEOUT (default: 120s)          - wait limit for pod termination / namespace deletion
 
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-demo}"
 KUBE_CONTEXT="${KUBE_CONTEXT:-minikube}"
 TIMEOUT="${TIMEOUT:-120s}"
-DELEGATE_NAMESPACE="${DELEGATE_NAMESPACE:-harness-delegate-dev}"
-DELEGATE_SA="${DELEGATE_SA:-demo-dev-delegate}"
-DELEGATE_SELECTOR="harness.io/name=${DELEGATE_SA}"
-DELEGATE_USER="system:serviceaccount:${DELEGATE_NAMESPACE}:${DELEGATE_SA}"
-NS_READER="harness-delegate-ns-reader-${NAMESPACE}"   # cluster-scoped grant, one per namespace
 
 # Namespaces this script must never delete
-PROTECTED_NAMESPACES="default kube-system kube-public kube-node-lease harness harness-delegate-dev kubernetes-dashboard"
+PROTECTED_NAMESPACES="default kube-system kube-public kube-node-lease harness harness-delegate-project kubernetes-dashboard"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 
 usage() {
-  echo "Usage: $0 <create|delete|status>"
+  echo "Usage: $0 <create|delete|status> <account|project>"
   exit 1
+}
+
+# Each profile = one demo app, its namespace, and the delegate that deploys it.
+# Must match the Harness infrastructure definitions and k8s connectors in .harness/.
+load_profile() {
+  case "$1" in
+    account)
+      NAMESPACE="account-delegate-demo"
+      DELEGATE_NAMESPACE="harness"
+      DELEGATE_SA="default"                      # as installed by the Harness-generated manifest
+      DELEGATE_SELECTOR="harness.io/name=harness-delegate"
+      ;;
+    project)
+      NAMESPACE="project-delegate-demo"
+      DELEGATE_NAMESPACE="harness-delegate-project"
+      DELEGATE_SA="harness-demo-project-delegate"
+      DELEGATE_SELECTOR="harness.io/name=harness-demo-project-delegate"
+      ;;
+    *) usage ;;
+  esac
+  DELEGATE_USER="system:serviceaccount:${DELEGATE_NAMESPACE}:${DELEGATE_SA}"
+  NS_READER="harness-delegate-ns-reader-${NAMESPACE}"   # cluster-scoped grant, one per namespace
 }
 
 # kubectl pinned to the demo cluster context
@@ -62,9 +80,9 @@ check_delegate() {
   ready=$(k get pods -n "${DELEGATE_NAMESPACE}" -l "${DELEGATE_SELECTOR}" \
     -o jsonpath='{.items[*].status.containerStatuses[0].ready}' 2>/dev/null || true)
   if [[ "${ready}" == *true* ]]; then
-    log INFO "Harness delegate '${DELEGATE_SA}' is Ready in namespace '${DELEGATE_NAMESPACE}'"
+    log INFO "Harness delegate (${DELEGATE_SELECTOR}) is Ready in namespace '${DELEGATE_NAMESPACE}'"
   else
-    log WARN "Harness delegate '${DELEGATE_SA}' is not Ready (install: ./scripts/install-delegate.sh install)."
+    log WARN "Harness delegate (${DELEGATE_SELECTOR}) is not Ready in '${DELEGATE_NAMESPACE}'."
     log WARN "If it is crash-looping on DNS after a restart: kubectl delete pod -n ${DELEGATE_NAMESPACE} -l ${DELEGATE_SELECTOR}"
   fi
 }
@@ -225,11 +243,15 @@ show_delegate_permissions() {
     # shellcheck disable=SC2086  # word splitting of the check is intended
     printf '  %-40s %s\n' "${check}" "$(k auth can-i ${check} --as="${DELEGATE_USER}" 2>/dev/null || true)"
   done
+  # Flag delegates bound to cluster-admin (the Harness-generated manifest's default)
+  if [[ "$(k auth can-i '*' '*' --all-namespaces --as="${DELEGATE_USER}" 2>/dev/null || true)" == "yes" ]]; then
+    log WARN "This delegate has cluster-admin: the namespace Role above is redundant until that binding is removed."
+  fi
 }
 
 status_env() {
   if ! namespace_exists; then
-    log INFO "Namespace '${NAMESPACE}' does not exist (run: $0 create)"
+    log INFO "Namespace '${NAMESPACE}' does not exist (run: $0 create <profile>)"
   else
     k get namespace "${NAMESPACE}"
     k get deployments,pods,services -n "${NAMESPACE}" -o wide
@@ -239,7 +261,8 @@ status_env() {
 }
 
 main() {
-  [[ $# -eq 1 ]] || usage
+  [[ $# -eq 2 ]] || usage
+  load_profile "$2"
   require kubectl
   check_cluster
 

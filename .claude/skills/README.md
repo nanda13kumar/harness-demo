@@ -6,9 +6,10 @@ These are project-scoped skills that Claude Code loads when working under `harne
 
 | Skill | Area | Covers |
 |---|---|---|
-| `harness-cicd` | Tech / niche | Harness NG YAML: scopes and `org.` references, identifiers, templates, Harness Cloud, approvals, validation checklist |
+| `harness-cicd` | Tech / niche | Harness NG YAML: scopes and `account.`/`org.` references, two generated pipelines, identifiers, templates, Harness Cloud, approvals, validation checklist |
 | `k8s-delegate-least-privilege` | Tech / security | Delegate token scope plus namespace-only RBAC, impersonation tests, troubleshooting |
 | `multiarch-container-images` | Tech | buildx + QEMU, `$BUILDPLATFORM` build stage, Ubuntu/CentOS targets, verification |
+| `devops-architect` | Architecture / soft skills | CI/CD platform design method, decision guides (tenancy, delegates, promotion, strategies, GitOps), supply chain, anti-patterns, answer format |
 | `harness-access-design` | Architecture | Account/org/project layout, roles, resource groups, bindings, enterprise scale |
 | `interview-demo-delivery` | Soft skills | Story arc, failure-proofing, talk track, likely panel questions |
 | `skill-upkeep` | Process | How these skills are improved, and how third-party skills are vetted |
@@ -38,3 +39,4 @@ Found through [skills.sh](https://www.skills.sh/) on 2026-12-01. Each one was re
 ## Changelog
 
 - 2026-12-01: Initial set: 6 project skills and 4 vetted third-party skills.
+- 2026-12-01: Added `devops-architect`. Updated `harness-cicd` (account-scope shared resources, two generated pipelines, unique image tags), `k8s-delegate-least-privilege` (account/project profiles), `multiarch-container-images` (tagging), `interview-demo-delivery` (two-delegate story) and `harness-access-design` (phase 2 status). Used `java-springboot` (typed `@ConfigurationProperties`, record DTOs) and `java-junit` (same MockMvc style, no weakened tests) for the delegate-aware response.

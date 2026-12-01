@@ -1,0 +1,13 @@
+infrastructureDefinition:
+  name: minikube_account_delegate
+  identifier: minikube_account_delegate
+  orgIdentifier: default
+  projectIdentifier: default_project
+  environmentRef: dev
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: account.minikube_account_delegate
+    namespace: account-delegate-demo           # created by: scripts/demo-env.sh create account
+    releaseName: release-<+INFRA_KEY_SHORT_ID>
+  allowSimultaneousDeployments: false

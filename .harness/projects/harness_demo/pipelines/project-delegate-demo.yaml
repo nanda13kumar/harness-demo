@@ -1,24 +1,43 @@
+# project-delegate-demo: Deploys through the PROJECT-level delegate (usable only inside project harness_demo).
+# Flow: Build -> Approval -> Deploy
 # CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
-# Approval: a tech lead (org user group demo_tech_leads) must approve; the person who
-#           ran the pipeline can never approve their own deployment.
-# CD: rolling deploy of the chosen OS variant to minikube via the org delegate
-#     (namespace-scoped), HTTP smoke test, automatic rollback on failure.
+# CD: rolling deploy to minikube namespace "project-delegate-demo" via delegate "harness-demo-project-delegate",
+#     HTTP smoke test, automatic rollback on failure.
+# GET / on the deployed app reports delegate scope/name and this pipeline run.
 pipeline:
-  name: demo-service-ci-cd
-  identifier: demo_service_ci_cd
+  name: project-delegate-demo
+  identifier: project_delegate_demo
   projectIdentifier: harness_demo
   orgIdentifier: demo
   tags:
-    app: demo-service
+    app: project-delegate-demo
+    delegate-scope: project
   # Lets you run only "Deploy to Minikube" (used for the rollback demo)
   allowStageExecutions: true
   properties:
     ci:
       codebase:
-        connectorRef: org.github_connector
+        connectorRef: account.github_connector
         repoName: harness-demo
         build: <+input>
   variables:
+    # Fixed per pipeline: identify this app and the delegate that deploys it
+    - name: app_name
+      type: String
+      description: Kubernetes app name and image-tag prefix
+      required: true
+      value: project-delegate-demo
+    - name: delegate_scope
+      type: String
+      description: Scope of the delegate behind the k8s connector (reported by GET /)
+      required: true
+      value: project
+    - name: delegate_name
+      type: String
+      description: Delegate selected by the k8s connector (reported by GET /)
+      required: true
+      value: harness-demo-project-delegate
+    # Chosen at run time
     - name: os_variant
       type: String
       description: Which image variant to deploy (both are always built)
@@ -51,7 +70,7 @@ pipeline:
                   name: Unit Tests
                   identifier: Unit_Tests
                   spec:
-                    connectorRef: org.dockerhub_connector
+                    connectorRef: account.dockerhub_connector
                     image: maven:3.9.11-eclipse-temurin-21
                     shell: Sh
                     command: |
@@ -62,84 +81,87 @@ pipeline:
                       spec:
                         paths:
                           - app/target/surefire-reports/*.xml
-              # Same step template, used twice: once per OS variant
+              # Same account-level step template, used once per OS variant
               - step:
                   name: Build and Push Ubuntu
                   identifier: Build_and_Push_Ubuntu
                   template:
-                    templateRef: org.multiarch_docker_build_push
+                    templateRef: account.multiarch_docker_build_push
                     versionLabel: v1
                     templateInputs:
                       type: Run
                       spec:
                         envVariables:
                           IMAGE: docker.io/nanda13kumar/demo-service
-                          TAG: <+pipeline.sequenceId>
+                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
                           TARGET: ubuntu
                           PLATFORMS: linux/amd64,linux/arm64
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("org.dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
               - step:
                   name: Build and Push CentOS
                   identifier: Build_and_Push_CentOS
                   template:
-                    templateRef: org.multiarch_docker_build_push
+                    templateRef: account.multiarch_docker_build_push
                     versionLabel: v1
                     templateInputs:
                       type: Run
                       spec:
                         envVariables:
                           IMAGE: docker.io/nanda13kumar/demo-service
-                          TAG: <+pipeline.sequenceId>
+                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
                           TARGET: centos
                           PLATFORMS: linux/amd64,linux/arm64
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("org.dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
     # ------------------------------------------------------------ Approval
     - stage:
         name: Approve Deployment
         identifier: Approve_Deployment
-        description: Tech lead sign-off before deploying
+        description: Human sign-off before deploying
         type: Approval
         spec:
           execution:
             steps:
               - step:
                   type: HarnessApproval
-                  name: Tech Lead Approval
-                  identifier: Tech_Lead_Approval
+                  name: Approval
+                  identifier: Approval
                   timeout: 1d
                   spec:
                     approvalMessage: >-
-                      Deploy demo-service <+pipeline.variables.app_version>
+                      Deploy <+pipeline.variables.app_name> <+pipeline.variables.app_version>
                       (<+pipeline.variables.os_variant>, build <+pipeline.sequenceId>) to dev?
                     includePipelineExecutionHistory: true
                     isAutoRejectEnabled: false
                     approvers:
+                      # Built-in group of everyone in the project. Once real users exist
+                      # (docs/RBAC.md) switch to a tech-lead group and set
+                      # disallowPipelineExecutor: true (no approving your own run).
                       userGroups:
-                        - org.demo_tech_leads
+                        - _project_all_users
                       minimumCount: 1
-                      disallowPipelineExecutor: true   # separation of duties
+                      disallowPipelineExecutor: false
                     approverInputs: []
     # ------------------------------------------------------------------ CD
     - stage:
         name: Deploy to Minikube
         identifier: Deploy_to_Minikube
-        description: Rolling deploy via the delegate running inside minikube
+        description: Rolling deploy via the project-level delegate harness-demo-project-delegate
         type: Deployment
         spec:
           deploymentType: Kubernetes
           service:
-            serviceRef: demo_service
+            serviceRef: project_delegate_demo
           environment:
             environmentRef: dev
             deployToAll: false
             infrastructureDefinitions:
-              - identifier: minikube
+              - identifier: minikube_project_delegate
           execution:
             steps:
               - step:
@@ -154,7 +176,7 @@ pipeline:
                   name: Smoke Test
                   identifier: Smoke_Test
                   template:
-                    templateRef: org.http_smoke_test
+                    templateRef: account.http_smoke_test
                     versionLabel: v1
                     templateInputs:
                       type: ShellScript
@@ -162,7 +184,7 @@ pipeline:
                         environmentVariables:
                           - name: URL
                             type: String
-                            value: http://demo-service.<+infra.namespace>.svc.cluster.local/
+                            value: http://<+pipeline.variables.app_name>.<+infra.namespace>.svc.cluster.local/
                           - name: EXPECTED
                             type: String
                             value: '"version":"<+pipeline.variables.app_version>"'

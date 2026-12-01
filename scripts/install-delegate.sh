@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# install-delegate.sh - install / uninstall the org-level "demo-dev-delegate".
+# install-delegate.sh - install / uninstall the project-level "harness-demo-project-delegate".
 #
 # Usage: ./scripts/install-delegate.sh <install|uninstall|status>
 #
 # install needs:
 #   HARNESS_ACCOUNT_ID      - your account ID (in the Harness URL after /account/)
-#   HARNESS_DELEGATE_TOKEN  - token from Org Settings (demo) -> Delegates -> Tokens.
+#   HARNESS_DELEGATE_TOKEN  - token from project harness-demo -> Project Settings -> Delegates -> Tokens.
 #                             Prompted for (hidden input) if not set; never written to disk.
 #
 # Optional env overrides: KUBE_CONTEXT (default minikube), DELEGATE_IMAGE
@@ -14,9 +14,9 @@ set -euo pipefail
 
 KUBE_CONTEXT="${KUBE_CONTEXT:-minikube}"
 DELEGATE_IMAGE="${DELEGATE_IMAGE:-us-docker.pkg.dev/gar-prod-setup/harness-public/harness/delegate:3.9.0}"
-NAMESPACE="harness-delegate-dev"
-NAME="demo-dev-delegate"
-MANIFEST="$(cd "$(dirname "$0")/.." && pwd)/delegate/demo-dev-delegate.yaml"
+NAMESPACE="harness-delegate-project"
+NAME="harness-demo-project-delegate"
+MANIFEST="$(cd "$(dirname "$0")/.." && pwd)/delegate/project-delegate.yaml"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 usage() { echo "Usage: $0 <install|uninstall|status>"; exit 1; }
@@ -25,7 +25,7 @@ k() { kubectl --context "${KUBE_CONTEXT}" "$@"; }
 install_delegate() {
   [[ -n "${HARNESS_ACCOUNT_ID:-}" ]] || { log ERROR "Set HARNESS_ACCOUNT_ID"; exit 1; }
   if [[ -z "${HARNESS_DELEGATE_TOKEN:-}" ]]; then
-    read -r -s -p "Org-level delegate token: " HARNESS_DELEGATE_TOKEN; echo
+    read -r -s -p "Project-level delegate token: " HARNESS_DELEGATE_TOKEN; echo
   fi
   [[ -n "${HARNESS_DELEGATE_TOKEN}" ]] || { log ERROR "Empty token"; exit 1; }
 
@@ -47,18 +47,18 @@ install_delegate() {
   log INFO "Waiting for the delegate to register (up to 5 minutes)"
   if k rollout status deployment "${NAME}" -n "${NAMESPACE}" --timeout=300s; then
     k logs -n "${NAMESPACE}" "deploy/${NAME}" --tail=200 | grep -m1 "registered delegate successfully" \
-      && log INFO "Registered. Check Org Settings (demo) -> Delegates for '${NAME}' with tag 'dev'"
+      && log INFO "Registered. Check project harness-demo -> Project Settings -> Delegates for '${NAME}'"
   else
     log ERROR "Delegate not ready. Logs: kubectl logs -n ${NAMESPACE} deploy/${NAME}"
     exit 1
   fi
-  log INFO "Next: ./scripts/demo-env.sh create   (grants the delegate access to the demo namespace)"
+  log INFO "Next: ./scripts/demo-env.sh create project   (grants the delegate access to its namespace)"
 }
 
 uninstall_delegate() {
   log INFO "Deleting namespace '${NAMESPACE}' (delegate, service account, token secret)"
   k delete namespace "${NAMESPACE}" --ignore-not-found --wait=true --timeout=660s
-  log INFO "Done. Also remove '${NAME}' in Harness: Org Settings (demo) -> Delegates"
+  log INFO "Done. Also remove '${NAME}' in Harness: project harness-demo -> Project Settings -> Delegates"
 }
 
 status_delegate() {

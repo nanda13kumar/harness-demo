@@ -1,12 +1,11 @@
 # Reusable CI step: build a Dockerfile target for several CPU architectures with
 # docker buildx + QEMU and push one multi-arch manifest list.
-# Produces ${IMAGE}:${TAG}-${TARGET} and ${IMAGE}:latest-${TARGET}.
+# Produces ${IMAGE}:${TAG}-${TARGET}.
 template:
   name: Multi-Arch Docker Build and Push
   identifier: multiarch_docker_build_push
   versionLabel: v1
   type: Step
-  orgIdentifier: demo
   tags:
     category: build
   spec:
@@ -43,7 +42,6 @@ template:
           --target "${TARGET}" \
           --build-arg MVN_ARGS="${MVN_ARGS}" \
           -t "${FULL_TAG}" \
-          -t "${IMAGE}:latest-${TARGET}" \
           --push "${CONTEXT}"
 
         # Show the per-architecture digests in the build log

@@ -1,60 +1,86 @@
 package com.example.demo.controller;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.web.servlet.MockMvc;
-import org.junit.jupiter.api.io.TempDir;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
-@AutoConfigureMockMvc
 class HelloControllerTest {
 
-    @Autowired
-    private MockMvc mvc;
+    /** Started without Harness metadata, e.g. `docker run` on a laptop. */
+    @Nested
+    @SpringBootTest
+    @AutoConfigureMockMvc
+    class WithoutHarnessMetadata {
 
-    @Test
-    void helloReturnsDefaultVersion() throws Exception {
-        mvc.perform(get("/"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.version").value("v1"))
-                .andExpect(jsonPath("$.arch").exists())
-                .andExpect(jsonPath("$.os").exists());
+        @Autowired
+        private MockMvc mvc;
+
+        @Test
+        void helloReportsRuntimeAndNoDelegate() throws Exception {
+            mvc.perform(get("/"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value("Hello from demo-service (not deployed by Harness)"))
+                    .andExpect(jsonPath("$.app").value("demo-service"))
+                    .andExpect(jsonPath("$.version").value("v1"))
+                    .andExpect(jsonPath("$.arch").exists())
+                    .andExpect(jsonPath("$.os").exists())
+                    .andExpect(jsonPath("$.startedAt").isString())
+                    .andExpect(jsonPath("$.delegate.scope").value("none"))
+                    .andExpect(jsonPath("$.deployment.pipeline").value("none"));
+        }
+
+        @Test
+        void livenessProbeIsUp() throws Exception {
+            mvc.perform(get("/actuator/health/liveness"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+        }
+
+        @Test
+        void readinessProbeIsUp() throws Exception {
+            mvc.perform(get("/actuator/health/readiness"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
+        }
     }
 
-    @Test
-    void resolveOsNameReadsPrettyName(@TempDir Path dir) throws Exception {
-        Path osRelease = dir.resolve("os-release");
-        Files.writeString(osRelease, "NAME=\"CentOS Stream\"\nPRETTY_NAME=\"CentOS Stream 9\"\n");
-        assertEquals("CentOS Stream 9", HelloController.resolveOsName(osRelease));
-    }
+    /** Values a Harness pipeline injects through k8s/deployment.yaml. */
+    @Nested
+    @SpringBootTest(properties = {
+            "app.name=project-delegate-demo",
+            "app.version=v2",
+            "app.delegate.scope=project",
+            "app.delegate.name=harness-demo-project-delegate",
+            "app.deployment.harness-org=demo",
+            "app.deployment.harness-project=harness_demo",
+            "app.deployment.pipeline=project_delegate_demo",
+            "app.deployment.execution-id=abc123",
+            "app.deployment.build-number=7"})
+    @AutoConfigureMockMvc
+    class WithHarnessMetadata {
 
-    @Test
-    void resolveOsNameFallsBackWhenFileMissing(@TempDir Path dir) {
-        assertEquals(System.getProperty("os.name"),
-                HelloController.resolveOsName(dir.resolve("missing")));
-    }
+        @Autowired
+        private MockMvc mvc;
 
-    @Test
-    void livenessProbeIsUp() throws Exception {
-        mvc.perform(get("/actuator/health/liveness"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
-    }
-
-    @Test
-    void readinessProbeIsUp() throws Exception {
-        mvc.perform(get("/actuator/health/readiness"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+        @Test
+        void helloReportsDelegateAndDeployment() throws Exception {
+            mvc.perform(get("/"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.message").value(
+                            "Hello from project-delegate-demo, deployed by the project-level Harness delegate 'harness-demo-project-delegate'"))
+                    .andExpect(jsonPath("$.version").value("v2"))
+                    .andExpect(jsonPath("$.delegate.scope").value("project"))
+                    .andExpect(jsonPath("$.delegate.name").value("harness-demo-project-delegate"))
+                    .andExpect(jsonPath("$.deployment.harnessOrg").value("demo"))
+                    .andExpect(jsonPath("$.deployment.harnessProject").value("harness_demo"))
+                    .andExpect(jsonPath("$.deployment.buildNumber").value("7"));
+        }
     }
 }

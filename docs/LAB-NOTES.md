@@ -61,33 +61,29 @@ These are the working notes the lab brief asks for. Each exercise lists the deci
   - [ ] Template studio
   - [ ] Pipeline step showing "Using template v1"
 
-## 6. Separation and least-privilege access
+## 6. Delegate scopes and least privilege (free plan)
 
-- **Scopes:**
-  - Org `demo` (tag `env:dev`) holds the shared platform: org-level delegate, connectors, secrets and step templates. DevOps owns it.
-  - Project `harness-demo` holds the application: pipeline, service, environment and infrastructure.
-  - Project resources refer to org resources with the `org.` prefix.
-- **Delegate:**
-  - The original install was an *account-level* delegate (installed with an account token) bound to `cluster-admin`.
-  - It was replaced with `demo-dev-delegate`, installed with an **org-scoped token** and tagged `dev`. Its service account has **no ClusterRoleBinding**: only a Role in namespace `demo`, plus read access to that one namespace object.
-  - **Lesson:** a delegate's Harness scope controls *who can send it work*. Its Kubernetes service account controls *what it can do*. Least privilege needs both.
-- **Consequence:**
-  - The delegate can no longer create namespaces, so `k8s/namespace.yaml` was removed.
-  - `scripts/demo-env.sh` now creates the namespace and the delegate's permissions together (the platform owns the namespace; the pipeline owns the app).
-  - This was verified with `kubectl auth can-i --as=system:serviceaccount:harness-delegate-dev:demo-dev-delegate`, and with a full apply, rollout and rollback while impersonating that service account.
-- **Access control:**
-  - Groups `demo_developers` (10), `demo_tech_leads` (1) and `demo_devops` (1), plus service account `demo_automation`, all created at org scope.
-  - Custom roles: `org_shared_consumer` (connectors and templates View and Access; secrets **Access only**), `project_developer` (pipelines View and Execute; no Edit), and `org_platform_engineer` (platform resources, but no user or role management).
-  - Resource group `rg_project_preprod` limits environments to **Pre-Production**.
-  - The pipeline's Approval stage uses `disallowPipelineExecutor`, so nobody can approve their own deployment.
-  - Details are in [RBAC.md](RBAC.md).
+- **Two pipelines for the same app,** to contrast delegate scopes:
+  - `account-delegate-demo` runs in `default_project` through the **account-level** `harness-delegate`.
+  - `project-delegate-demo` runs in org `demo` / project `harness_demo` through the **project-level** `harness-demo-project-delegate`.
+- **Shared at account scope:** GitHub and Docker Hub connectors, their secrets, and both step templates. Projects refer to them as `account.<id>`. The Kubernetes connector for the account delegate is account-scoped. The one for the project delegate is project-scoped, so other projects can't see or select it.
+- **Lesson: two independent layers.**
+  - A delegate's *Harness scope* (set by the token it was installed with) controls **who can send it work**.
+  - Its *Kubernetes service account* controls **what it can do**.
+  - The account delegate still has the Harness-generated `cluster-admin` binding; `demo-env.sh status account` flags it.
+  - The project delegate has no ClusterRoleBinding: just a Role in `project-delegate-demo` and `get` on that one namespace.
+- **Verified before any Harness setup** by impersonating each delegate's service account:
+  - Both apps deployed and rolled out.
+  - The project delegate was **Forbidden** from scaling the account app.
+  - Each app's `GET /` reports its delegate scope and name, Harness org and project, pipeline, build and start time.
+- **Image tags are prefixed with the app name** (`<app>-<build #>-<os>`). Both pipelines' build numbers start at 1, so the tags would otherwise collide in the same Docker Hub repo.
+- **The custom-role and access design is ready** in [RBAC.md](RBAC.md), pending a license.
 - **Screenshots:**
-  - [ ] Org overview with its tag
-  - [ ] Org Delegates page showing `demo-dev-delegate`
-  - [ ] `demo-env.sh status` permission check
-  - [ ] Roles and resource groups
-  - [ ] Developer's view (no Edit, no Approve)
-  - [ ] Tech lead approving
+  - [ ] Account Settings → Delegates
+  - [ ] Project → Delegates
+  - [ ] `demo-env.sh status account` vs `status project`
+  - [ ] Both apps' JSON side by side
+  - [ ] Forbidden cross-namespace attempt
 
 ## Other issues and observations
 

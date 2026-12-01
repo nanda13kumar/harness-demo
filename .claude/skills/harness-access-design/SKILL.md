@@ -28,7 +28,12 @@ description: Design or review Harness platform structure and access control - ac
 
 ## This repo's concrete model
 
-See `docs/RBAC.md`:
+Today, on the free plan:
+- Shared resources sit at account scope.
+- Two pipelines contrast an account delegate with a project delegate.
+- The approval uses `_project_all_users`.
+
+The phase 2 design below needs a paid tier. See `docs/RBAC.md`, whose header lists what to adapt:
 - **Roles:** `org_shared_consumer`, `org_platform_engineer`, `project_developer`
 - **Resource groups:** `rg_org_shared`, `rg_project_preprod`
 - **Groups:** `demo_developers`, `demo_tech_leads`, `demo_devops`

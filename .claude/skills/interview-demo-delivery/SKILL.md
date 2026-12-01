@@ -14,12 +14,14 @@ Every segment should show one of those.
 
 ## Story arc (about 20 minutes, matches docs/DEMO.md)
 
-1. **Problem and architecture (2 minutes).** One diagram. Say what's where: which parts run in Harness SaaS and which in the customer's network.
-2. **Pipeline walkthrough (3 minutes).** Build, then Approval, then Deploy. Point at the templates and runtime inputs.
-3. **Live happy path (5 minutes).** A developer runs it, the tech lead approves, and the curl loop switches version and OS with zero errors.
+The theme is **the same app, two delegate scopes**: convenience (account) versus isolation (project), with least privilege at both the Harness layer and the Kubernetes layer.
+
+1. **Architecture (3 minutes).** One diagram. Shared account resources, two projects, two delegates. Run `demo-env.sh status account` (cluster-admin) and then `status project` (one namespace).
+2. **Pipeline walkthrough (3 minutes).** One definition generates two pipelines. The step template is reused for each OS.
+3. **Live run (6 minutes).** The project pipeline runs, gets approved, and the curl loop shows its `delegate` block next to the untouched account app.
 4. **Live failure (3 minutes).** A bad artifact leads to automatic rollback, and traffic never breaks.
-5. **Access tour (4 minutes).** Personas, and least privilege down to Kubernetes (`demo-env.sh status`).
-6. **Wrap-up (2 minutes).** How it scales to an enterprise (orgs, Terraform, OPA, Production environments).
+5. **Isolation proof (2 minutes).** A Forbidden cross-namespace attempt, and the project connector being invisible from `default_project`.
+6. **Wrap-up (3 minutes).** The enterprise version (`devops-architect` skill, RBAC.md phase 2).
 
 ## Failure-proofing checklist (T-30 minutes)
 
@@ -42,7 +44,8 @@ Every segment should show one of those.
 
 | Question | Core of the answer |
 |---|---|
-| Why an org-level delegate rather than project or account? | Scope = who can send it work. Org fits a shared dev platform; project would sprawl; account is too broad. And the Kubernetes service account is namespace-limited anyway. |
+| Account or project delegate: which would you recommend? | Scope = who can send it work, and the Kubernetes service account = what it can do. Account is fine for a small shared platform, *if* its Kubernetes rights are tight. Project gives isolation but sprawls at scale. Enterprise default: org-level delegates per environment or network zone. |
+| Why does the account delegate still have cluster-admin? | Deliberately kept as the Harness default, for contrast. The fix is one deleted ClusterRoleBinding, because the namespace Role is already there. |
 | How would this work for 300 developers? | Orgs by business unit, projects by team, delegates by network zone. Groups synced from the identity provider, custom roles, Terraform-managed. Golden templates enforced by OPA. |
 | Why buildx in a Run step instead of the built-in Build and Push step? | Explicit multi-platform builds and Dockerfile target control, and the manifest is visible in the log. The trade-off is more script to maintain, which is why it's wrapped in a versioned template. |
 | What if the delegate goes down? | Deployments queue and fail. Run 2+ replicas behind the same selector, monitor its `/health` probe, and use the auto-upgrader. |

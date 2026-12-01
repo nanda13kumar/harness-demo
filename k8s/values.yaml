@@ -1,14 +1,24 @@
 # Values rendered by Harness into the manifests in this folder (Go templating).
-# <+...> expressions are resolved by Harness at deploy time.
-name: demo-service
+# <+...> expressions are resolved by Harness at deploy time. The same file serves
+# both pipelines; what differs comes from each pipeline's variables.
+name: <+pipeline.variables.app_name>          # account-delegate-demo | project-delegate-demo
 namespace: <+infra.namespace>
 replicas: 2
 
 # Primary artifact from the Harness service (Docker Hub image + tag picked by the pipeline)
 image: <+artifacts.primary.image>
 
-# Shown in GET / -> "version"; used by the smoke test to prove the new release is live
+# Shown in GET / -> "version"; the smoke test checks it to prove the new release is live
 appVersion: <+pipeline.variables.app_version>
+
+# Shown in GET / -> "delegate" / "deployment"
+delegateScope: <+pipeline.variables.delegate_scope>  # account | project
+delegateName: <+pipeline.variables.delegate_name>
+harnessOrg: <+org.identifier>
+harnessProject: <+project.identifier>
+pipeline: <+pipeline.identifier>
+executionId: <+pipeline.executionId>
+buildNumber: <+pipeline.sequenceId>
 
 servicePort: 80
 containerPort: 8080

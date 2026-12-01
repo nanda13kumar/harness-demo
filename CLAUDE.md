@@ -1,10 +1,14 @@
 # harness-demo: notes for Claude
 
-- **Skills:** `.claude/skills/` holds project skills. Use the matching one before working in its area (Harness YAML, delegate/RBAC, images, access design, demo prep).
+- **Skills:** `.claude/skills/` holds project skills. Use the matching one before working in its area (Harness YAML, delegate/RBAC, images, access design, DevOps architecture, demo prep).
 - **Continuous improvement:** at the end of every non-trivial task, follow `skill-upkeep`.
   - Add verified lessons to the relevant skill.
   - Correct guidance that turned out wrong.
   - Note the update in one line of the final report.
 - **Public repo:** never commit secrets, tokens, the Harness account ID, or personal email addresses. Use placeholders.
-- **Harness scope:** org `demo` holds the delegate, connectors, secrets, templates and groups (referenced with `org.`). Project `harness_demo` holds the pipeline, service, environment and infrastructure.
+- **Two pipelines, same app:**
+  - `account-delegate-demo` lives in `default`/`default_project` and deploys through the account delegate `harness-delegate`.
+  - `project-delegate-demo` lives in `demo`/`harness_demo` and deploys through the project delegate `harness-demo-project-delegate`.
+  - Shared connectors, secrets and templates are at account scope (`account.` prefix).
+  - Free plan: custom roles are deferred (docs/RBAC.md).
 - **No Harness API access** from this machine (yet). Anything Harness-side is unverified until the user confirms it in the UI, so say so.

@@ -1,0 +1,178 @@
+# account-delegate-demo: Deploys through the ACCOUNT-level delegate (shared by every org/project).
+# Flow: Build -> Deploy
+# CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
+# CD: rolling deploy to minikube namespace "account-delegate-demo" via delegate "harness-delegate",
+#     HTTP smoke test, automatic rollback on failure.
+# GET / on the deployed app reports delegate scope/name and this pipeline run.
+pipeline:
+  name: account-delegate-demo
+  identifier: account_delegate_demo
+  projectIdentifier: default_project
+  orgIdentifier: default
+  tags:
+    app: account-delegate-demo
+    delegate-scope: account
+  # Lets you run only "Deploy to Minikube" (used for the rollback demo)
+  allowStageExecutions: true
+  properties:
+    ci:
+      codebase:
+        connectorRef: account.github_connector
+        repoName: harness-demo
+        build: <+input>
+  variables:
+    # Fixed per pipeline: identify this app and the delegate that deploys it
+    - name: app_name
+      type: String
+      description: Kubernetes app name and image-tag prefix
+      required: true
+      value: account-delegate-demo
+    - name: delegate_scope
+      type: String
+      description: Scope of the delegate behind the k8s connector (reported by GET /)
+      required: true
+      value: account
+    - name: delegate_name
+      type: String
+      description: Delegate selected by the k8s connector (reported by GET /)
+      required: true
+      value: harness-delegate
+    # Chosen at run time
+    - name: os_variant
+      type: String
+      description: Which image variant to deploy (both are always built)
+      required: true
+      value: <+input>.default(ubuntu).allowedValues(ubuntu,centos)
+    - name: app_version
+      type: String
+      description: Value returned as "version" by GET / (bump it to show a rollout)
+      required: true
+      value: <+input>.default(v1)
+  stages:
+    # ------------------------------------------------------------------ CI
+    - stage:
+        name: Build
+        identifier: Build
+        description: Test, then build and push multi-arch images to Docker Hub
+        type: CI
+        spec:
+          cloneCodebase: true
+          platform:
+            os: Linux
+            arch: Amd64
+          runtime:
+            type: Cloud            # Harness Cloud build infrastructure
+            spec: {}
+          execution:
+            steps:
+              - step:
+                  type: Run
+                  name: Unit Tests
+                  identifier: Unit_Tests
+                  spec:
+                    connectorRef: account.dockerhub_connector
+                    image: maven:3.9.11-eclipse-temurin-21
+                    shell: Sh
+                    command: |
+                      cd app
+                      mvn -B test
+                    reports:
+                      type: JUnit          # results appear in the Tests tab
+                      spec:
+                        paths:
+                          - app/target/surefire-reports/*.xml
+              # Same account-level step template, used once per OS variant
+              - step:
+                  name: Build and Push Ubuntu
+                  identifier: Build_and_Push_Ubuntu
+                  template:
+                    templateRef: account.multiarch_docker_build_push
+                    versionLabel: v1
+                    templateInputs:
+                      type: Run
+                      spec:
+                        envVariables:
+                          IMAGE: docker.io/nanda13kumar/demo-service
+                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
+                          TARGET: ubuntu
+                          PLATFORMS: linux/amd64,linux/arm64
+                          CONTEXT: app
+                          MVN_ARGS: "-DskipTests"
+                          REGISTRY_USER: nanda13kumar
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
+              - step:
+                  name: Build and Push CentOS
+                  identifier: Build_and_Push_CentOS
+                  template:
+                    templateRef: account.multiarch_docker_build_push
+                    versionLabel: v1
+                    templateInputs:
+                      type: Run
+                      spec:
+                        envVariables:
+                          IMAGE: docker.io/nanda13kumar/demo-service
+                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
+                          TARGET: centos
+                          PLATFORMS: linux/amd64,linux/arm64
+                          CONTEXT: app
+                          MVN_ARGS: "-DskipTests"
+                          REGISTRY_USER: nanda13kumar
+                          REGISTRY_PASSWORD: <+secrets.getValue("account.dockerhub_pat")>
+    # ------------------------------------------------------------------ CD
+    - stage:
+        name: Deploy to Minikube
+        identifier: Deploy_to_Minikube
+        description: Rolling deploy via the account-level delegate harness-delegate
+        type: Deployment
+        spec:
+          deploymentType: Kubernetes
+          service:
+            serviceRef: account_delegate_demo
+          environment:
+            environmentRef: dev
+            deployToAll: false
+            infrastructureDefinitions:
+              - identifier: minikube_account_delegate
+          execution:
+            steps:
+              - step:
+                  type: K8sRollingDeployment
+                  name: Rolling Deployment
+                  identifier: Rolling_Deployment
+                  timeout: 5m
+                  spec:
+                    skipDryRun: false
+                    pruningEnabled: false
+              - step:
+                  name: Smoke Test
+                  identifier: Smoke_Test
+                  template:
+                    templateRef: account.http_smoke_test
+                    versionLabel: v1
+                    templateInputs:
+                      type: ShellScript
+                      spec:
+                        environmentVariables:
+                          - name: URL
+                            type: String
+                            value: http://<+pipeline.variables.app_name>.<+infra.namespace>.svc.cluster.local/
+                          - name: EXPECTED
+                            type: String
+                            value: '"version":"<+pipeline.variables.app_version>"'
+                          - name: ATTEMPTS
+                            type: String
+                            value: "12"
+            rollbackSteps:
+              - step:
+                  type: K8sRollingRollback
+                  name: Rolling Rollback
+                  identifier: Rolling_Rollback
+                  timeout: 10m
+                  spec:
+                    pruningEnabled: false
+        failureStrategies:
+          - onFailure:
+              errors:
+                - AllErrors
+              action:
+                type: StageRollback

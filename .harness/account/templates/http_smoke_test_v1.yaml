@@ -5,7 +5,6 @@ template:
   identifier: http_smoke_test
   versionLabel: v1
   type: Step
-  orgIdentifier: demo
   tags:
     category: verify
   spec:

@@ -1,81 +1,46 @@
-# One-time Harness setup
+# One-time Harness setup (free plan)
 
-How the demo is split across Harness scopes:
+Two pipelines deploy the same app to your local minikube. They differ only in **which delegate scope** does the deploy:
 
-| Scope | Holds | Owned by |
+| | `account-delegate-demo` | `project-delegate-demo` |
 |---|---|---|
-| **Account** | Identity (users), authentication settings | You (account admin) |
-| **Org `demo`** (tag `env:dev`) | Delegate `demo-dev-delegate`, secrets, connectors, step templates, user groups, service account | DevOps (`demo_devops`) |
-| **Project `harness-demo`** (identifier `harness_demo`) | Pipeline, service, environment, infrastructure | Developers use it; DevOps maintains it |
+| Harness location | org `default`, project `default_project` | org `demo`, project `harness-demo` (`harness_demo`) |
+| Delegate | `harness-delegate`: account-level, already installed (ns `harness`) | `harness-demo-project-delegate`: project-level (ns `harness-delegate-project`) |
+| Kubernetes connector | `account.minikube_account_delegate`, usable from **any** project | `minikube_project_delegate`, visible **only** in `harness_demo` |
+| Delegate's Kubernetes permissions | `cluster-admin` (Harness's default manifest) | Role in `project-delegate-demo` only |
+| Namespace / app | `account-delegate-demo` | `project-delegate-demo` |
+| Stages | Build → Deploy | Build → **Approval** → Deploy |
 
-In YAML, a project resource refers to an org resource with an `org.` prefix, for example `org.github_connector`.
+Shared by both, at **account** level: GitHub and Docker Hub connectors, their secrets, and the two step templates. Project YAML refers to them with the `account.` prefix.
 
-Do the steps in order. Access control (users, groups, roles) is in [RBAC.md](RBAC.md) and comes after step 7.
+YAML lives in `.harness/account/` (shared) and `.harness/projects/<project>/`.
 
 ## 0. Prerequisites
 
-- minikube is running: `minikube status`
+- minikube running (`minikube status`). Then create both namespaces and grant each delegate access to its own:
+  ```bash
+  ./scripts/demo-env.sh create account
+  ./scripts/demo-env.sh create project
+  ```
 - **Docker Hub access token:** hub.docker.com → Account settings → Personal access tokens, with **Read & Write** scope.
 - **GitHub PAT:** a classic token with `repo` scope, or a fine-grained token with Contents read on `harness-demo`.
 
-## 1. Org and project
+## 1. Account-level shared resources
 
-1. **Account Settings → Organizations → + New Organization**
-   - Name: `demo`. Check that the identifier is also `demo`.
-   - Tags: `env:dev`
-2. Open org **demo → Projects → + New Project**
-   - Name: `harness-demo`
-   - **Edit the identifier to `harness_demo`.** Identifiers can't contain `-`, and the YAML uses `harness_demo`.
-   - Modules: CI and CD
+### Secrets
 
-## 2. Org-level delegate (access to the `demo` namespace only)
+**Account Settings → Account Resources → Secrets → + New Secret → Text**
 
-1. **Org Settings (demo) → Delegates → Tokens → + New Token**
-   - Name: `demo-dev-delegate-token`
-   - Copy the token value. Creating the token at **org** scope is what makes the delegate an org-level delegate.
-2. Install it. Your account ID is in the Harness URL after `/account/`:
-   ```bash
-   HARNESS_ACCOUNT_ID=<your-account-id> ./scripts/install-delegate.sh install
-   # it prompts for the token (input hidden; the token is stored only as a Kubernetes Secret)
-   ```
-3. Grant it access to the `demo` namespace:
-   ```bash
-   ./scripts/demo-env.sh create
-   ./scripts/demo-env.sh status    # the permission check at the end should show:
-   #   create deployments -n demo      yes
-   #   get namespace/demo              yes
-   #   create deployments -n default   no
-   #   get secrets -n kube-system      no
-   #   create namespaces               no
-   #   list nodes                      no
-   ```
-4. Check **Org Settings (demo) → Delegates**: `demo-dev-delegate` should show **Connected**, with tag `dev`.
-
-How the delegate is restricted:
-- The delegate runs in namespace `harness-delegate-dev` as service account `demo-dev-delegate`.
-- That service account has no cluster-wide role. It has a Role in `demo` (deployments, services, config maps and secrets, plus read-only pods and events), and permission to read the `demo` namespace object itself.
-- `demo-env.sh delete` removes the namespace and the grant together.
-
-**Retire the old account-level delegate** once the new one is Connected. Its token has `cluster-admin` on the whole cluster:
-```bash
-kubectl delete -f ../harness-delegate.yaml    # the manifest you originally installed from
-```
-Then delete `harness-delegate` under **Account Settings → Delegates**.
-
-## 3. Org secrets
-
-**Org Settings (demo) → Secrets → + New Secret → Text**
-
-| Name / Identifier | Value |
+| Identifier | Value |
 |---|---|
 | `github_pat` | GitHub PAT |
 | `dockerhub_pat` | Docker Hub access token |
 
-## 4. Org connectors
+### Connectors
 
-**Org Settings (demo) → Connectors → + New Connector.** Use these exact identifiers. The full YAML is in `.harness/connectors/`.
+**Account Settings → Account Resources → Connectors → + New Connector.** Use these exact identifiers. The YAML is in `.harness/account/connectors/`.
 
-### `github_connector` (GitHub)
+**`github_connector` (GitHub)**
 
 | Field | Value |
 |---|---|
@@ -87,7 +52,7 @@ Then delete `harness-delegate` under **Account Settings → Delegates**.
 | API access | Enabled, token `github_pat` |
 | Connectivity mode | **Connect through Harness Platform** (Harness Cloud builds require this) |
 
-### `dockerhub_connector` (Docker Registry)
+**`dockerhub_connector` (Docker Registry)**
 
 | Field | Value |
 |---|---|
@@ -97,71 +62,99 @@ Then delete `harness-delegate` under **Account Settings → Delegates**.
 | Password | `dockerhub_pat` |
 | Connectivity mode | **Connect through Harness Platform** |
 
-### `minikube_k8s` (Kubernetes cluster)
+**`minikube_account_delegate` (Kubernetes cluster)**
 
 | Field | Value |
 |---|---|
 | Details | **Use the credentials of a specific Harness Delegate** |
-| Delegate selector | `dev` (the tag on `demo-dev-delegate`) |
+| Delegate selector | `harness-delegate` |
 
-Click **Test** on each connector. All three should pass.
+Click **Test** on each connector.
 
-## 5. Org templates (bonus exercise)
+### Templates
 
-**Org Settings (demo) → Templates → + New Template → Import From Git.** Import both:
+**Account Settings → Account Resources → Templates → + New Template → Import From Git.** Connector `github_connector`, repo `harness-demo`, branch `main`:
 
-| Template | Git connector | Repo | Branch | YAML path |
-|---|---|---|---|---|
-| Multi-Arch Docker Build and Push (`v1`) | `github_connector` | `harness-demo` | `main` | `.harness/templates/multiarch_docker_build_push_v1.yaml` |
-| HTTP Smoke Test (`v1`) | `github_connector` | `harness-demo` | `main` | `.harness/templates/http_smoke_test_v1.yaml` |
-
-They live at org level, so any project in `demo` can use them. The pipeline refers to them as `org.multiarch_docker_build_push` and `org.http_smoke_test`.
-
-## 6. Project service, environment, infrastructure
-
-All inside **project harness-demo**. Create each entity, switch to the **YAML** view, and paste the file:
-
-1. **Services → + New Service:** paste `.harness/services/demo_service.yaml`.
-2. **Environments → + New Environment:** paste `.harness/environments/dev.yaml`. Its type is **PreProduction**; access control depends on this.
-3. Open environment **dev → Infrastructure Definitions → + Infrastructure Definition:** paste `.harness/infrastructures/minikube.yaml`.
-
-## 7. Project pipeline
-
-**Project harness-demo → Pipelines → + Create a Pipeline → Import From Git**
-
-| Field | Value |
+| Template | YAML path |
 |---|---|
-| Name | `demo-service-ci-cd` |
-| Git connector | `org.github_connector` |
-| Repository | `harness-demo` |
-| Branch | `main` |
-| YAML path | `.harness/pipelines/demo-service-ci-cd.yaml` |
+| Multi-Arch Docker Build and Push (`v1`) | `.harness/account/templates/multiarch_docker_build_push_v1.yaml` |
+| HTTP Smoke Test (`v1`) | `.harness/account/templates/http_smoke_test_v1.yaml` |
 
-**Before the first run, do [RBAC.md](RBAC.md).** The *Approve Deployment* stage waits for a member of `demo_tech_leads`, and the person who started the run can't approve it. You'll need the tech lead user, logged in separately, to approve.
+## 2. Pipeline 1: `account-delegate-demo` (org default / Default Project)
 
-## 8. First run
+All in **Default Project**. Create each entity, switch to **YAML**, and paste the file from `.harness/projects/default_project/`:
 
-Run as a developer (or yourself) and set:
+1. **Environments → + New Environment:** paste `environments/dev.yaml`.
+2. Environment **dev → Infrastructure Definitions → +:** paste `infrastructures/minikube_account_delegate.yaml`.
+3. **Services → + New Service:** paste `services/account_delegate_demo.yaml`.
+4. **Pipelines → + Create → Import From Git:** connector `account.github_connector`, repo `harness-demo`, branch `main`, path `.harness/projects/default_project/pipelines/account-delegate-demo.yaml`.
+
+Check that the delegate is Connected under **Account Settings → Delegates** (`harness-delegate`).
+
+## 3. Pipeline 2: `project-delegate-demo` (org demo / project harness-demo)
+
+### Org and project
+
+1. **Account Settings → Organizations → + New Organization:** name `demo`, identifier `demo`, tag `env:dev`.
+2. Org **demo → Projects → + New Project:** name `harness-demo`. **Change the identifier to `harness_demo`** (identifiers can't contain `-`). Modules: CI and CD.
+
+### Project-level delegate
+
+1. Project **harness-demo → Project Settings → Delegates → Tokens → + New Token.** Name it `harness-demo-project-delegate-token` and copy it. Creating the token at **project** scope is what makes the delegate project-level.
+2. Install it. Your account ID is in the Harness URL after `/account/`:
+   ```bash
+   HARNESS_ACCOUNT_ID=<your-account-id> ./scripts/install-delegate.sh install   # prompts for the token (hidden)
+   ./scripts/demo-env.sh status project   # delegate Ready, and only "yes" for its own namespace
+   ```
+3. Check **Project Settings → Delegates**: `harness-demo-project-delegate` shows **Connected**.
+
+### Project entities
+
+From `.harness/projects/harness_demo/`, inside project **harness-demo**:
+
+1. **Project Settings → Connectors → + New Connector → Kubernetes cluster:** identifier `minikube_project_delegate`, "Use the credentials of a specific Harness Delegate", selector `harness-demo-project-delegate`.
+2. **Environments → +:** paste `environments/dev.yaml`. Then **Infrastructure Definitions → +:** paste `infrastructures/minikube_project_delegate.yaml`.
+3. **Services → +:** paste `services/project_delegate_demo.yaml`.
+4. **Pipelines → + Create → Import From Git:** path `.harness/projects/harness_demo/pipelines/project-delegate-demo.yaml`.
+
+The **Approval** stage uses the built-in group `_project_all_users`, so you can approve your own run for now. Once real users and roles exist (see [RBAC.md](RBAC.md)), switch it to a tech-lead group with `disallowPipelineExecutor: true`.
+
+## 4. Run both
 
 | Input | Value |
 |---|---|
 | Git branch | `main` |
-| `os_variant` | `ubuntu` |
+| `os_variant` | `ubuntu` or `centos` |
 | `app_version` | `v1` |
 
-Then approve as the tech lead. The first run takes about 8–10 minutes plus the approval: QEMU builds the arm64 layers and the buildx cache is cold.
+Then check from inside the cluster:
+
+```bash
+kubectl run curl --rm -i --restart=Never -n harness --image=curlimages/curl:8.11.1 -- \
+  sh -c 'curl -s account-delegate-demo.account-delegate-demo.svc.cluster.local/; echo; curl -s project-delegate-demo.project-delegate-demo.svc.cluster.local/'
+```
+
+Each response names its delegate:
+
+```json
+{"message":"Hello from project-delegate-demo, deployed by the project-level Harness delegate 'harness-demo-project-delegate'",
+ "app":"project-delegate-demo","version":"v2","hostname":"project-delegate-demo-75d89d8db-tqs49","os":"CentOS Stream 9","arch":"aarch64",
+ "startedAt":"2026-12-01T17:46:51.412Z",
+ "delegate":{"scope":"project","name":"harness-demo-project-delegate"},
+ "deployment":{"harnessOrg":"demo","harnessProject":"harness_demo","pipeline":"project_delegate_demo","executionId":"…","buildNumber":"1"}}
+```
+
+Image tags are unique per pipeline: `nanda13kumar/demo-service:<app_name>-<build #>-<os>`. Both pipelines start at build #1, so without the app prefix the tags would collide.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
 | CI stage won't start: *Harness Cloud not available / verify account* | Free accounts must be verified before using Harness Cloud. Follow the prompt in the UI. |
-| Delegate not shown under Org Settings → Delegates | The token was created at account or project scope. Create it under **Org Settings (demo)** and run `install-delegate.sh install` again. |
-| Delegate crash-loops with `lookup app.harness.io: i/o timeout` | CoreDNS wasn't ready after a minikube restart. Run `kubectl delete pod -n harness-delegate-dev -l harness.io/name=demo-dev-delegate`. |
-| Connector test: *no eligible delegate* | The selector doesn't match the delegate's tags (`dev`), or the delegate isn't Connected. |
-| Deploy fails with `forbidden: ... cannot <verb> <resource>` | The delegate's Role doesn't cover something the manifests now include, for example an Ingress or HPA. Add that resource to the Role in `scripts/demo-env.sh`, then run `create` again. Never fall back to `cluster-admin`. |
-| Deploy fails: namespace `demo` not found | Run `./scripts/demo-env.sh create`. The delegate isn't allowed to create namespaces. |
-| `Unit Tests` can't pull the maven image | `dockerhub_connector` isn't set to "Connect through Harness Platform", or `dockerhub_pat` is wrong. |
-| Pipeline stuck at *Approve Deployment* | Log in as the tech lead (not the user who ran it) and approve. |
-| Rolling Deployment times out with `ImagePullBackOff` | The tag `<build #>-<os_variant>` doesn't exist. Usually only the Deploy stage was run (this is the rollback demo). |
-| Smoke Test fails | `kubectl logs -n demo deploy/demo-service`. The step output shows the last response. |
+| Project delegate isn't listed under Project Settings → Delegates | The token was created at account or org scope. Create it inside the project and run `install-delegate.sh install` again. |
+| Delegate crash-loops with `lookup app.harness.io: i/o timeout` | CoreDNS wasn't ready after a minikube restart. Delete the delegate pod. |
+| Connector test: *no eligible delegate* | The selector doesn't match the delegate name, or the delegate isn't Connected. |
+| Project deploy: `forbidden: ... cannot <verb> <resource>` | The project delegate's Role lacks something the manifests now include. Add only that rule in `scripts/demo-env.sh`, then run `create project`. Never use `cluster-admin`. |
+| Deploy: namespace not found | Run `./scripts/demo-env.sh create <account\|project>`. |
+| Pipeline can't find `account.…` connector or template | It was created at org or project scope instead of account scope. |
+| Rolling Deployment times out with `ImagePullBackOff` | The tag `<app>-<build #>-<os>` doesn't exist. Usually only the Deploy stage was run (this is the rollback demo). |

@@ -5,6 +5,7 @@ metadata:
   namespace: {{.Values.namespace}}
   labels:
     app: {{.Values.name}}
+    harness.io/delegate-scope: "{{.Values.delegateScope}}"
 spec:
   replicas: {{int .Values.replicas}}
   selector:
@@ -19,6 +20,7 @@ spec:
     metadata:
       labels:
         app: {{.Values.name}}
+        harness.io/delegate-scope: "{{.Values.delegateScope}}"
     spec:
       securityContext:
         runAsNonRoot: true     # image runs as UID 10001
@@ -31,8 +33,25 @@ spec:
             - name: http
               containerPort: {{int .Values.containerPort}}
           env:
+            # Deployment metadata reported by GET / (see app/src/main/resources/application.properties)
+            - name: APP_NAME
+              value: "{{.Values.name}}"
             - name: APP_VERSION
               value: "{{.Values.appVersion}}"
+            - name: DELEGATE_SCOPE
+              value: "{{.Values.delegateScope}}"
+            - name: DELEGATE_NAME
+              value: "{{.Values.delegateName}}"
+            - name: HARNESS_ORG
+              value: "{{.Values.harnessOrg}}"
+            - name: HARNESS_PROJECT
+              value: "{{.Values.harnessProject}}"
+            - name: HARNESS_PIPELINE
+              value: "{{.Values.pipeline}}"
+            - name: HARNESS_EXECUTION_ID
+              value: "{{.Values.executionId}}"
+            - name: BUILD_NUMBER
+              value: "{{.Values.buildNumber}}"
           resources:
             requests:
               cpu: 100m

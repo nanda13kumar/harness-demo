@@ -1,0 +1,11 @@
+# Account-level Kubernetes connector: deploys through the ACCOUNT-level delegate
+# "harness-delegate" (namespace harness on minikube). Usable from any org/project.
+connector:
+  name: minikube_account_delegate
+  identifier: minikube_account_delegate
+  type: K8sCluster
+  spec:
+    credential:
+      type: InheritFromDelegate
+    delegateSelectors:
+      - harness-delegate
