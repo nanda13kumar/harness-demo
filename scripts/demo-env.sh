@@ -2,28 +2,36 @@
 # demo-env.sh - prepare or tear down the demo namespace on the minikube cluster.
 #
 # Usage: ./scripts/demo-env.sh <create|delete|status>
-#   create : create the demo namespace (idempotent) and check the Harness delegate
+#   create : create the demo namespace (idempotent) and grant the Harness delegate
+#            deploy rights in THIS namespace only (Role + RoleBinding), plus
+#            read access to this one Namespace object (needed by Harness' namespace check)
 #   delete : gracefully remove the demo namespace:
 #              1. scale workloads to 0 so pods get SIGTERM and finish in-flight requests
 #              2. wait for pods to terminate
-#              3. delete the namespace and wait until it is fully gone
-#   status : show what is running in the demo namespace
+#              3. delete the namespace (its Role/RoleBinding go with it) and the
+#                 cluster-scoped namespace-reader grant
+#   status : show what is running in the demo namespace and what the delegate may do
 #
 # Optional env overrides:
-#   NAMESPACE (default: demo)       - must match the Harness infrastructure definition
-#   KUBE_CONTEXT (default: minikube) - pinned so the script never touches another cluster
-#   TIMEOUT (default: 120s)          - wait limit for pod termination / namespace deletion
+#   NAMESPACE (default: demo)                  - must match the Harness infrastructure definition
+#   KUBE_CONTEXT (default: minikube)           - pinned so the script never touches another cluster
+#   TIMEOUT (default: 120s)                    - wait limit for pod termination / namespace deletion
+#   DELEGATE_NAMESPACE (default: harness-delegate-dev)
+#   DELEGATE_SA (default: demo-dev-delegate)   - service account the delegate runs as
 
 set -euo pipefail
 
 NAMESPACE="${NAMESPACE:-demo}"
 KUBE_CONTEXT="${KUBE_CONTEXT:-minikube}"
 TIMEOUT="${TIMEOUT:-120s}"
-DELEGATE_NAMESPACE="harness"
-DELEGATE_SELECTOR="harness.io/name=harness-delegate"
+DELEGATE_NAMESPACE="${DELEGATE_NAMESPACE:-harness-delegate-dev}"
+DELEGATE_SA="${DELEGATE_SA:-demo-dev-delegate}"
+DELEGATE_SELECTOR="harness.io/name=${DELEGATE_SA}"
+DELEGATE_USER="system:serviceaccount:${DELEGATE_NAMESPACE}:${DELEGATE_SA}"
+NS_READER="harness-delegate-ns-reader-${NAMESPACE}"   # cluster-scoped grant, one per namespace
 
 # Namespaces this script must never delete
-PROTECTED_NAMESPACES="default kube-system kube-public kube-node-lease harness kubernetes-dashboard"
+PROTECTED_NAMESPACES="default kube-system kube-public kube-node-lease harness harness-delegate-dev kubernetes-dashboard"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 
@@ -54,16 +62,91 @@ check_delegate() {
   ready=$(k get pods -n "${DELEGATE_NAMESPACE}" -l "${DELEGATE_SELECTOR}" \
     -o jsonpath='{.items[*].status.containerStatuses[0].ready}' 2>/dev/null || true)
   if [[ "${ready}" == *true* ]]; then
-    log INFO "Harness delegate is Ready in namespace '${DELEGATE_NAMESPACE}'"
+    log INFO "Harness delegate '${DELEGATE_SA}' is Ready in namespace '${DELEGATE_NAMESPACE}'"
   else
-    log WARN "Harness delegate is not Ready. If it is crash-looping on DNS after a restart, run:"
-    log WARN "  kubectl delete pod -n ${DELEGATE_NAMESPACE} -l ${DELEGATE_SELECTOR}"
+    log WARN "Harness delegate '${DELEGATE_SA}' is not Ready (install: ./scripts/install-delegate.sh install)."
+    log WARN "If it is crash-looping on DNS after a restart: kubectl delete pod -n ${DELEGATE_NAMESPACE} -l ${DELEGATE_SELECTOR}"
   fi
+}
+
+# Least-privilege grant: everything Harness needs for a rolling deploy/rollback of this
+# app, in this namespace only. No namespace creation, no access to other namespaces.
+apply_delegate_rbac() {
+  log INFO "Granting '${DELEGATE_USER}' deploy rights in namespace '${NAMESPACE}' only"
+  k apply -f - <<EOF
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: harness-deployer
+  namespace: ${NAMESPACE}
+rules:
+  # Workloads Harness applies, scales and rolls back
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+  # Read-only: steady-state checks and rollout history
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  # Services from the manifests; ConfigMaps/Secrets also hold Harness release history
+  - apiGroups: [""]
+    resources: ["services", "configmaps", "secrets"]
+    verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: harness-deployer
+  namespace: ${NAMESPACE}
+subjects:
+  - kind: ServiceAccount
+    name: ${DELEGATE_SA}
+    namespace: ${DELEGATE_NAMESPACE}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: harness-deployer
+---
+# Namespaces are cluster-scoped, so "may read the demo namespace" needs a ClusterRole,
+# restricted by resourceNames to this single namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ${NS_READER}
+  labels:
+    app.kubernetes.io/part-of: harness-demo
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    resourceNames: ["${NAMESPACE}"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ${NS_READER}
+  labels:
+    app.kubernetes.io/part-of: harness-demo
+subjects:
+  - kind: ServiceAccount
+    name: ${DELEGATE_SA}
+    namespace: ${DELEGATE_NAMESPACE}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ${NS_READER}
+EOF
 }
 
 create_env() {
   if namespace_exists; then
-    log INFO "Namespace '${NAMESPACE}' already exists, nothing to create"
+    log INFO "Namespace '${NAMESPACE}' already exists"
   else
     log INFO "Creating namespace '${NAMESPACE}'"
     # apply keeps it idempotent; labels make demo resources easy to find
@@ -77,6 +160,8 @@ metadata:
     app.kubernetes.io/managed-by: demo-env-script
 EOF
   fi
+  # Always (re)apply: keeps the grant in sync even if the namespace pre-existed
+  apply_delegate_rbac
   k get namespace "${NAMESPACE}"
   check_delegate
   log INFO "Ready. Run the Harness pipeline to deploy demo-service into '${NAMESPACE}'"
@@ -89,6 +174,7 @@ delete_env() {
   fi
   if ! namespace_exists; then
     log INFO "Namespace '${NAMESPACE}' does not exist, nothing to delete"
+    k delete clusterrolebinding,clusterrole "${NS_READER}" --ignore-not-found >/dev/null
     return 0
   fi
 
@@ -109,9 +195,10 @@ delete_env() {
       || log WARN "Some pods are still terminating, continuing with namespace deletion"
   fi
 
-  # 3. Delete the namespace and block until Kubernetes has removed everything in it
+  # 3. Delete the namespace (Role/RoleBinding inside it go too) and the cluster-scoped grant
   log INFO "Deleting namespace '${NAMESPACE}'"
   k delete namespace "${NAMESPACE}" --wait=false
+  k delete clusterrolebinding,clusterrole "${NS_READER}" --ignore-not-found
   if k wait namespace "${NAMESPACE}" --for=delete --timeout="${TIMEOUT}" 2>/dev/null \
      || ! namespace_exists; then
     log INFO "Namespace '${NAMESPACE}' deleted"
@@ -124,6 +211,22 @@ delete_env() {
   fi
 }
 
+# Show a few allow/deny checks so the least-privilege setup is visible in the demo
+show_delegate_permissions() {
+  local check
+  log INFO "Delegate permissions (${DELEGATE_USER}):"
+  for check in \
+      "create deployments -n ${NAMESPACE}" \
+      "get namespace/${NAMESPACE}" \
+      "create deployments -n default" \
+      "get secrets -n kube-system" \
+      "create namespaces" \
+      "list nodes"; do
+    # shellcheck disable=SC2086  # word splitting of the check is intended
+    printf '  %-40s %s\n' "${check}" "$(k auth can-i ${check} --as="${DELEGATE_USER}" 2>/dev/null || true)"
+  done
+}
+
 status_env() {
   if ! namespace_exists; then
     log INFO "Namespace '${NAMESPACE}' does not exist (run: $0 create)"
@@ -132,6 +235,7 @@ status_env() {
     k get deployments,pods,services -n "${NAMESPACE}" -o wide
   fi
   check_delegate
+  show_delegate_permissions
 }
 
 main() {

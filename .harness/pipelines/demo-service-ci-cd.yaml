@@ -1,11 +1,13 @@
 # CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
-# CD: rolling deploy of the chosen OS variant to minikube via the Harness delegate,
-#     HTTP smoke test, automatic rollback on failure.
+# Approval: a tech lead (org user group demo_tech_leads) must approve; the person who
+#           ran the pipeline can never approve their own deployment.
+# CD: rolling deploy of the chosen OS variant to minikube via the org delegate
+#     (namespace-scoped), HTTP smoke test, automatic rollback on failure.
 pipeline:
   name: demo-service-ci-cd
   identifier: demo_service_ci_cd
-  projectIdentifier: default_project
-  orgIdentifier: default
+  projectIdentifier: harness_demo
+  orgIdentifier: demo
   tags:
     app: demo-service
   # Lets you run only "Deploy to Minikube" (used for the rollback demo)
@@ -13,7 +15,7 @@ pipeline:
   properties:
     ci:
       codebase:
-        connectorRef: github_connector
+        connectorRef: org.github_connector
         repoName: harness-demo
         build: <+input>
   variables:
@@ -49,7 +51,7 @@ pipeline:
                   name: Unit Tests
                   identifier: Unit_Tests
                   spec:
-                    connectorRef: dockerhub_connector
+                    connectorRef: org.dockerhub_connector
                     image: maven:3.9.11-eclipse-temurin-21
                     shell: Sh
                     command: |
@@ -65,7 +67,7 @@ pipeline:
                   name: Build and Push Ubuntu
                   identifier: Build_and_Push_Ubuntu
                   template:
-                    templateRef: multiarch_docker_build_push
+                    templateRef: org.multiarch_docker_build_push
                     versionLabel: v1
                     templateInputs:
                       type: Run
@@ -78,12 +80,12 @@ pipeline:
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("org.dockerhub_pat")>
               - step:
                   name: Build and Push CentOS
                   identifier: Build_and_Push_CentOS
                   template:
-                    templateRef: multiarch_docker_build_push
+                    templateRef: org.multiarch_docker_build_push
                     versionLabel: v1
                     templateInputs:
                       type: Run
@@ -96,7 +98,33 @@ pipeline:
                           CONTEXT: app
                           MVN_ARGS: "-DskipTests"
                           REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("dockerhub_pat")>
+                          REGISTRY_PASSWORD: <+secrets.getValue("org.dockerhub_pat")>
+    # ------------------------------------------------------------ Approval
+    - stage:
+        name: Approve Deployment
+        identifier: Approve_Deployment
+        description: Tech lead sign-off before deploying
+        type: Approval
+        spec:
+          execution:
+            steps:
+              - step:
+                  type: HarnessApproval
+                  name: Tech Lead Approval
+                  identifier: Tech_Lead_Approval
+                  timeout: 1d
+                  spec:
+                    approvalMessage: >-
+                      Deploy demo-service <+pipeline.variables.app_version>
+                      (<+pipeline.variables.os_variant>, build <+pipeline.sequenceId>) to dev?
+                    includePipelineExecutionHistory: true
+                    isAutoRejectEnabled: false
+                    approvers:
+                      userGroups:
+                        - org.demo_tech_leads
+                      minimumCount: 1
+                      disallowPipelineExecutor: true   # separation of duties
+                    approverInputs: []
     # ------------------------------------------------------------------ CD
     - stage:
         name: Deploy to Minikube
@@ -126,7 +154,7 @@ pipeline:
                   name: Smoke Test
                   identifier: Smoke_Test
                   template:
-                    templateRef: http_smoke_test
+                    templateRef: org.http_smoke_test
                     versionLabel: v1
                     templateInputs:
                       type: ShellScript

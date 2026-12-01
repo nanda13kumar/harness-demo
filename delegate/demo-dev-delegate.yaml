@@ -1,0 +1,93 @@
+# Org-level Harness delegate for Org "demo", tagged "dev", with NO cluster-wide rights.
+#
+# - Scope (account/org/project) comes from the delegate TOKEN: create the token under
+#   Org Settings (demo) -> Delegates -> Tokens so this delegate registers at org level.
+# - Kubernetes permissions: this ServiceAccount has no ClusterRoleBinding. It only gets
+#   a Role in the "demo" namespace, granted by ./scripts/demo-env.sh create.
+# - The token Secret is NOT in this file; scripts/install-delegate.sh creates it.
+# - __PLACEHOLDERS__ are filled in by scripts/install-delegate.sh.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: harness-delegate-dev
+  labels:
+    app.kubernetes.io/part-of: harness-demo
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-dev-delegate
+  namespace: harness-delegate-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: demo-dev-delegate
+  namespace: harness-delegate-dev
+  labels:
+    harness.io/name: demo-dev-delegate
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      harness.io/name: demo-dev-delegate
+  template:
+    metadata:
+      labels:
+        harness.io/name: demo-dev-delegate
+    spec:
+      serviceAccountName: demo-dev-delegate
+      terminationGracePeriodSeconds: 600   # let running tasks finish on shutdown
+      restartPolicy: Always
+      containers:
+        - name: delegate
+          image: __DELEGATE_IMAGE__
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsUser: 0                     # as in the Harness-generated manifest
+          resources:
+            requests:
+              cpu: "0.5"
+              memory: 1024Mi
+            limits:
+              memory: 1024Mi
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 15             # tolerate slow DNS/registration after restarts
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            periodSeconds: 10
+            failureThreshold: 5
+            timeoutSeconds: 5
+          envFrom:
+            - secretRef:
+                name: demo-dev-delegate-token   # HARNESS_DELEGATE_TOKEN
+          env:
+            - name: HARNESS_ACCOUNT_ID
+              value: __HARNESS_ACCOUNT_ID__
+            - name: HARNESS_ORG_ID
+              value: demo
+            - name: HARNESS_MANAGER_HOST_AND_PORT
+              value: https://app.harness.io
+            - name: HARNESS_DELEGATE_NAME
+              value: demo-dev-delegate
+            - name: HARNESS_DELEGATE_TAGS
+              value: dev                       # connectors select this delegate by "dev"
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_SERVICE_ACCOUNT_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.serviceAccountName
+            - name: HARNESS_INIT_SCRIPT
+              value: ""

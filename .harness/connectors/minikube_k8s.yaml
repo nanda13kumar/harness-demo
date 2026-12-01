@@ -1,12 +1,12 @@
-# Uses the in-cluster credentials of the delegate already running in minikube
+# Org-level connector: deploys through any org delegate tagged "dev" (demo-dev-delegate).
+# Its Kubernetes rights are those of the delegate service account: namespace "demo" only.
 connector:
   name: minikube_k8s
   identifier: minikube_k8s
-  orgIdentifier: default
-  projectIdentifier: default_project
+  orgIdentifier: demo
   type: K8sCluster
   spec:
     credential:
       type: InheritFromDelegate
     delegateSelectors:
-      - harness-delegate
+      - dev

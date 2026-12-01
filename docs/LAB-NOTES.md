@@ -61,6 +61,34 @@ These are the working notes the lab brief asks for. Each exercise lists the deci
   - [ ] Template studio
   - [ ] Pipeline step showing "Using template v1"
 
+## 6. Separation and least-privilege access
+
+- **Scopes:**
+  - Org `demo` (tag `env:dev`) holds the shared platform: org-level delegate, connectors, secrets and step templates. DevOps owns it.
+  - Project `harness-demo` holds the application: pipeline, service, environment and infrastructure.
+  - Project resources refer to org resources with the `org.` prefix.
+- **Delegate:**
+  - The original install was an *account-level* delegate (installed with an account token) bound to `cluster-admin`.
+  - It was replaced with `demo-dev-delegate`, installed with an **org-scoped token** and tagged `dev`. Its service account has **no ClusterRoleBinding**: only a Role in namespace `demo`, plus read access to that one namespace object.
+  - **Lesson:** a delegate's Harness scope controls *who can send it work*. Its Kubernetes service account controls *what it can do*. Least privilege needs both.
+- **Consequence:**
+  - The delegate can no longer create namespaces, so `k8s/namespace.yaml` was removed.
+  - `scripts/demo-env.sh` now creates the namespace and the delegate's permissions together (the platform owns the namespace; the pipeline owns the app).
+  - This was verified with `kubectl auth can-i --as=system:serviceaccount:harness-delegate-dev:demo-dev-delegate`, and with a full apply, rollout and rollback while impersonating that service account.
+- **Access control:**
+  - Groups `demo_developers` (10), `demo_tech_leads` (1) and `demo_devops` (1), plus service account `demo_automation`, all created at org scope.
+  - Custom roles: `org_shared_consumer` (connectors and templates View and Access; secrets **Access only**), `project_developer` (pipelines View and Execute; no Edit), and `org_platform_engineer` (platform resources, but no user or role management).
+  - Resource group `rg_project_preprod` limits environments to **Pre-Production**.
+  - The pipeline's Approval stage uses `disallowPipelineExecutor`, so nobody can approve their own deployment.
+  - Details are in [RBAC.md](RBAC.md).
+- **Screenshots:**
+  - [ ] Org overview with its tag
+  - [ ] Org Delegates page showing `demo-dev-delegate`
+  - [ ] `demo-env.sh status` permission check
+  - [ ] Roles and resource groups
+  - [ ] Developer's view (no Edit, no Approve)
+  - [ ] Tech lead approving
+
 ## Other issues and observations
 
 - *(add anything else you run into while setting up in the Harness UI)*

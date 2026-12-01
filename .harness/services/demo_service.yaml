@@ -1,8 +1,8 @@
 service:
   name: demo-service
   identifier: demo_service
-  orgIdentifier: default
-  projectIdentifier: default_project
+  orgIdentifier: demo
+  projectIdentifier: harness_demo
   serviceDefinition:
     type: Kubernetes
     spec:
@@ -14,12 +14,11 @@ service:
               store:
                 type: Github
                 spec:
-                  connectorRef: github_connector
+                  connectorRef: org.github_connector
                   repoName: harness-demo
                   gitFetchType: Branch
                   branch: main
                   paths:
-                    - k8s/namespace.yaml
                     - k8s/deployment.yaml
                     - k8s/service.yaml
               valuesPaths:
@@ -32,7 +31,7 @@ service:
             - identifier: dockerhub_demo_service
               type: DockerRegistry
               spec:
-                connectorRef: dockerhub_connector
+                connectorRef: org.dockerhub_connector
                 imagePath: nanda13kumar/demo-service
                 # Image built by this same run, in the OS variant chosen at run time
                 tag: <+pipeline.sequenceId>-<+pipeline.variables.os_variant>

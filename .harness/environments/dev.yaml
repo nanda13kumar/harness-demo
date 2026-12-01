@@ -2,6 +2,6 @@ environment:
   name: dev
   identifier: dev
   type: PreProduction
-  orgIdentifier: default
-  projectIdentifier: default_project
+  orgIdentifier: demo
+  projectIdentifier: harness_demo
   tags: {}

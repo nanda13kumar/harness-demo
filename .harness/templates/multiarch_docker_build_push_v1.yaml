@@ -6,8 +6,7 @@ template:
   identifier: multiarch_docker_build_push
   versionLabel: v1
   type: Step
-  projectIdentifier: default_project
-  orgIdentifier: default
+  orgIdentifier: demo
   tags:
     category: build
   spec:

@@ -1,10 +1,10 @@
-# Requires secret "github_pat" (GitHub PAT with repo scope).
+# Org-level connector (owned by DevOps, used by projects).
+# Requires org-level secret "github_pat" (GitHub PAT with repo scope).
 # executeOnDelegate=false: Harness Cloud builds connect through the Harness platform.
 connector:
   name: github_connector
   identifier: github_connector
-  orgIdentifier: default
-  projectIdentifier: default_project
+  orgIdentifier: demo
   type: Github
   spec:
     url: https://github.com/nanda13kumar
