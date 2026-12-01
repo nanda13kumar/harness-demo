@@ -4,6 +4,7 @@
 # CD: rolling deploy to minikube namespace "account-delegate-demo" via delegate "harness-delegate",
 #     HTTP smoke test, automatic rollback on failure.
 # GET / on the deployed app reports delegate scope/name and this pipeline run.
+# The last step prints the browser URL (http://<app_host>/) and the in-cluster Service URL.
 pipeline:
   name: account-delegate-demo
   identifier: account_delegate_demo
@@ -37,6 +38,11 @@ pipeline:
       description: Delegate selected by the k8s connector (reported by GET /)
       required: true
       value: harness-delegate
+    - name: app_host
+      type: String
+      description: Browser hostname routed by the ingress (local DNS -> minikube tunnel)
+      required: true
+      value: account-app.nandakumar.com
     # Chosen at run time
     - name: os_variant
       type: String
@@ -159,6 +165,29 @@ pipeline:
                           - name: EXPECTED
                             type: String
                             value: '"version":"<+pipeline.variables.app_version>"'
+                          - name: ATTEMPTS
+                            type: String
+                            value: "12"
+              # Verifies the hostname route through the ingress and prints the URLs to open
+              - step:
+                  name: Publish URLs
+                  identifier: Publish_URLs
+                  template:
+                    templateRef: account.publish_app_urls
+                    versionLabel: v1
+                    templateInputs:
+                      type: ShellScript
+                      spec:
+                        environmentVariables:
+                          - name: APP_HOST
+                            type: String
+                            value: <+pipeline.variables.app_host>
+                          - name: SERVICE_URL
+                            type: String
+                            value: http://<+pipeline.variables.app_name>.<+infra.namespace>.svc.cluster.local/
+                          - name: INGRESS_URL
+                            type: String
+                            value: http://ingress-nginx-controller.ingress-nginx.svc.cluster.local
                           - name: ATTEMPTS
                             type: String
                             value: "12"

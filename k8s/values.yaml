@@ -3,6 +3,7 @@
 # both pipelines; what differs comes from each pipeline's variables.
 name: <+pipeline.variables.app_name>          # account-delegate-demo | project-delegate-demo
 namespace: <+infra.namespace>
+host: <+pipeline.variables.app_host>          # account-app.nandakumar.com | project-app.nandakumar.com
 replicas: 2
 
 # Primary artifact from the Harness service (Docker Hub image + tag picked by the pipeline)
