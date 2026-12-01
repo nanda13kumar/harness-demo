@@ -136,7 +136,7 @@ pipeline:
           execution:
             steps:
               - step:
-                  type: K8sRollingDeployment
+                  type: K8sRollingDeploy
                   name: Rolling Deployment
                   identifier: Rolling_Deployment
                   timeout: 5m
