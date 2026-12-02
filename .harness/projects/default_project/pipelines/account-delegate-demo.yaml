@@ -54,6 +54,11 @@ pipeline:
       description: Value returned as "version" by GET / (bump it to show a rollout)
       required: true
       value: <+input>.default(v1)
+    - name: security_scan
+      type: String
+      description: Run Trivy image scans after the build (fails on CRITICAL findings); false = skip for faster runs
+      required: true
+      value: <+input>.default(true).allowedValues(true,false)
   stages:
     # ------------------------------------------------------------------ CI
     - stage:
@@ -87,43 +92,109 @@ pipeline:
                       spec:
                         paths:
                           - app/target/surefire-reports/*.xml
-              # Same account-level step template, used once per OS variant
+              # One-time QEMU + builder + registry login, so the parallel builds below can't race each other
               - step:
-                  name: Build and Push Ubuntu
-                  identifier: Build_and_Push_Ubuntu
+                  name: Prepare Buildx
+                  identifier: Prepare_Buildx
                   template:
-                    templateRef: account.multiarch_docker_build_push
+                    templateRef: account.buildx_prepare
                     versionLabel: v1
                     templateInputs:
                       type: Run
                       spec:
                         envVariables:
-                          IMAGE: docker.io/nanda13kumar/demo-service
-                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
-                          TARGET: ubuntu
-                          PLATFORMS: linux/amd64,linux/arm64
-                          CONTEXT: app
-                          MVN_ARGS: "-DskipTests"
+                          BUILDER: multiarch
+                          QEMU_ARCHS: arm64,amd64
                           REGISTRY_USER: nanda13kumar
                           REGISTRY_PASSWORD: <+secrets.getValue("account.harness_demo_account_dockerhub")>
-              - step:
-                  name: Build and Push CentOS
-                  identifier: Build_and_Push_CentOS
-                  template:
-                    templateRef: account.multiarch_docker_build_push
-                    versionLabel: v1
-                    templateInputs:
-                      type: Run
+              # Both OS variants build in parallel with the same account-level step template (v2: registry layer cache)
+              - parallel:
+                  - step:
+                      name: Build and Push Ubuntu
+                      identifier: Build_and_Push_Ubuntu
+                      template:
+                        templateRef: account.multiarch_docker_build_push
+                        versionLabel: v2
+                        templateInputs:
+                          type: Run
+                          spec:
+                            envVariables:
+                              IMAGE: docker.io/nanda13kumar/demo-service
+                              TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
+                              TARGET: ubuntu
+                              PLATFORMS: linux/amd64,linux/arm64
+                              CONTEXT: app
+                              MVN_ARGS: "-DskipTests"
+                              BUILDER: multiarch
+                              CACHE_REF: docker.io/nanda13kumar/demo-service:buildcache
+                  - step:
+                      name: Build and Push CentOS
+                      identifier: Build_and_Push_CentOS
+                      template:
+                        templateRef: account.multiarch_docker_build_push
+                        versionLabel: v2
+                        templateInputs:
+                          type: Run
+                          spec:
+                            envVariables:
+                              IMAGE: docker.io/nanda13kumar/demo-service
+                              TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
+                              TARGET: centos
+                              PLATFORMS: linux/amd64,linux/arm64
+                              CONTEXT: app
+                              MVN_ARGS: "-DskipTests"
+                              BUILDER: multiarch
+                              CACHE_REF: docker.io/nanda13kumar/demo-service:buildcache
+              # Trivy image scans (built-in STO step) run in parallel too; set security_scan=false to skip them
+              - parallel:
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan Ubuntu
+                      identifier: Trivy_Scan_Ubuntu
+                      when:
+                        stageStatus: Success
+                        condition: <+pipeline.variables.security_scan> == "true"
                       spec:
-                        envVariables:
-                          IMAGE: docker.io/nanda13kumar/demo-service
-                          TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
-                          TARGET: centos
-                          PLATFORMS: linux/amd64,linux/arm64
-                          CONTEXT: app
-                          MVN_ARGS: "-DskipTests"
-                          REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("account.harness_demo_account_dockerhub")>
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: manual
+                          name: nanda13kumar/demo-service
+                          variant: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-ubuntu
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: critical      # fail the build on CRITICAL findings
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: nanda13kumar/demo-service
+                          tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-ubuntu
+                  - step:
+                      type: AquaTrivy
+                      name: Trivy Scan CentOS
+                      identifier: Trivy_Scan_CentOS
+                      when:
+                        stageStatus: Success
+                        condition: <+pipeline.variables.security_scan> == "true"
+                      spec:
+                        mode: orchestration
+                        config: default
+                        target:
+                          type: container
+                          detection: manual
+                          name: nanda13kumar/demo-service
+                          variant: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-centos
+                        advanced:
+                          log:
+                            level: info
+                          fail_on_severity: critical      # fail the build on CRITICAL findings
+                        privileged: true
+                        image:
+                          type: docker_v2
+                          name: nanda13kumar/demo-service
+                          tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-centos
     # ------------------------------------------------------------------ CD
     - stage:
         name: Deploy to Minikube

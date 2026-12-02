@@ -14,7 +14,7 @@ spec:
   strategy:
     type: RollingUpdate
     rollingUpdate:
-      maxSurge: 1
+      maxSurge: 2              # start all new pods at once: faster rollouts
       maxUnavailable: 0        # never drop below desired capacity during a rollout
   template:
     metadata:

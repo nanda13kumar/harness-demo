@@ -15,15 +15,18 @@ ARG CENTOS_IMAGE=quay.io/centos/centos:stream9
 FROM --platform=$BUILDPLATFORM ${MAVEN_IMAGE} AS build
 WORKDIR /src
 
-# Resolve dependencies first so this layer is cached between code changes
+# Resolve dependencies first so this layer is cached between code changes.
+# Deliberately NOT a BuildKit cache mount: mount contents are not exported to a registry
+# cache, so every fresh CI VM would re-download all dependencies. As a normal layer it is
+# exported with --cache-to type=registry and reused by the next run.
 COPY pom.xml .
-RUN --mount=type=cache,target=/root/.m2 mvn -B -q dependency:go-offline
+RUN mvn -B -q dependency:go-offline
 
 COPY src ./src
 # Tests run here by default, so a failing test fails the image build.
 # CI already runs tests in a dedicated step and passes MVN_ARGS=-DskipTests.
 ARG MVN_ARGS=""
-RUN --mount=type=cache,target=/root/.m2 mvn -B package ${MVN_ARGS}
+RUN mvn -B package ${MVN_ARGS}
 
 # ---------- Stage 2a: CentOS Stream 9 runtime ----------
 FROM ${CENTOS_IMAGE} AS centos
