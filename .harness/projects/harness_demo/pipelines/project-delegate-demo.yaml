@@ -166,6 +166,8 @@ pipeline:
                           log:
                             level: info
                           fail_on_severity: critical      # fail the build on CRITICAL findings
+                          args:
+                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
                         privileged: true
                         image:
                           type: docker_v2
@@ -190,6 +192,8 @@ pipeline:
                           log:
                             level: info
                           fail_on_severity: critical      # fail the build on CRITICAL findings
+                          args:
+                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
                         privileged: true
                         image:
                           type: docker_v2

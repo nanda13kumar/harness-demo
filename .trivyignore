@@ -1,0 +1,12 @@
+# Accepted risk: time-boxed exceptions for the Trivy image-scan gate (fail_on_severity: critical).
+# Used by both pipelines via the scan step's `--ignorefile /harness/.trivyignore`.
+#
+# Rules: one finding per line, a reason above it, and an `exp:` date so the exception
+# EXPIRES and the build fails again, forcing a re-decision. Never add an entry without a date.
+
+# spring-webmvc 6.2.19 (Spring Boot 3.5.16): CVE-2026-47884, CVE-2026-47890.
+# Trivy lists the fix only in Spring Framework 7.0.9, i.e. Spring Boot 4; there is no 6.2.x fix.
+# Mitigation: not exposed beyond the cluster ingress in this demo; tracked for the Boot 4 migration.
+# Owner: nandakumar. Re-review by the expiry date.
+CVE-2026-47884 exp:2027-02-28
+CVE-2026-47890 exp:2027-02-28
