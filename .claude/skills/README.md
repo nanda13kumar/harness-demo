@@ -16,7 +16,7 @@ These are project-scoped skills that Claude Code loads when working under `harne
 
 ## Third-party skills (vetted copies)
 
-Each folder keeps the upstream license as `LICENSE.upstream`. Upstream text isn't edited; local overrides go in `LOCAL.md` (currently: `java-junit/LOCAL.md`).
+Each folder keeps the upstream license as `LICENSE.upstream`. Upstream text isn't edited; local overrides go in `LOCAL.md` (currently: `java-junit/LOCAL.md`, `java-springboot/LOCAL.md`).
 
 | Skill | Source | Commit | License | Why |
 |---|---|---|---|---|
@@ -42,3 +42,4 @@ Found through [skills.sh](https://www.skills.sh/) on 2026-12-01. Each one was re
 - 2026-12-01: Added `devops-architect`. Updated `harness-cicd` (account-scope shared resources, two generated pipelines, unique image tags), `k8s-delegate-least-privilege` (account/project profiles), `multiarch-container-images` (tagging), `interview-demo-delivery` (two-delegate story) and `harness-access-design` (phase 2 status). Used `java-springboot` (typed `@ConfigurationProperties`, record DTOs) and `java-junit` (same MockMvc style, no weakened tests) for the delegate-aware response.
 - 2026-12-01: First real Harness run. Lessons added to `harness-cicd` (REST API calls, `K8sRollingDeploy`, GitHub connector `repoName`, CI env vars, log retrieval), `k8s-delegate-least-privilege` (plugin download race) and `java-junit/LOCAL.md` (pin properties against CI env vars).
 - 2026-12-02: `account-delegate-demo` deployed successfully (run #4). Lessons: Docker Hub token needs Read & Write (`multiarch-container-images`); CD needs the full-featured delegate image, not 3.x (`k8s-delegate-least-privilege`).
+- 2026-12-02: Build optimization (parallel builds + registry cache: 376 s → 160 s) and Trivy scanning added. Lessons in `multiarch-container-images`, `harness-cicd`, `interview-demo-delivery` and `java-springboot/LOCAL.md`.

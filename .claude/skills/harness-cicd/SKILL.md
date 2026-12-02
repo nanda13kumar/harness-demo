@@ -92,6 +92,13 @@ The Git import's error only says "could not be parsed" for a bad step. Re-submit
 
 ## Lessons learned
 
+- 2026-12-02: **Security scanning with the built-in STO steps** (free STO license active here; `AquaTrivy`, `Snyk`, `Sonarqube`, `Mend`, `Grype`, `Semgrep`, `OsvScanner`, `Gitleaks`… are valid step types in a CI stage; list them by submitting an invalid type to `POST /pipeline/api/pipelines/v2` and reading the enum in the error).
+  - Trivy step that works: `type: AquaTrivy`, `spec: {mode: orchestration, config: default, target: {type: container, detection: manual, name: <image>, variant: <tag>}, advanced: {log: {level: info}, fail_on_severity: critical}, privileged: true, image: {type: docker_v2, name: <image>, tag: <tag>}}`.
+  - No account is needed for Trivy. The step log shows only totals; individual CVEs are in the Security Tests tab, or re-run `aquasec/trivy image --severity CRITICAL <image>` locally.
+  - `fail_on_severity` failed the stage with a clear message, and Deploy was skipped.
+- 2026-12-02: **A schema probe that is valid creates a real object.** An inline probe pipeline was accepted (HTTP 200) and had to be deleted (`DELETE /pipeline/api/pipelines/<id>`). To probe without side effects, use an invalid step type, which is rejected with the enum list.
+- 2026-12-02: Creating a new version of an existing template: `POST /template/api/templates?…&isNewTemplate=false&storeType=INLINE` with the new `versionLabel`. Old versions stay available.
+- 2026-12-02: Steps inside a `parallel:` group show up as separate nodes in the execution graph; per-step seconds are `(endTs-startTs)/1000`.
 - 2026-12-01: **Harness CI Run steps see pipeline variables as environment variables** (`app_name` was set during `mvn test`). Spring Boot binds an env var `app_name` onto the property `app.name`, so an "outside Harness" test failed only in CI. Tests must pin the properties they assume (`@SpringBootTest(properties=…)` outranks env vars). Reproduce locally with `docker run -e app_name=… maven:… mvn test`.
 - 2026-12-01: Step logs come from `GET /gateway/log-service/blob?accountID=<acc>&key=<url-encoded logBaseKey>` (same `x-api-key`). **Shell Script steps** log under `<logBaseKey>-commandUnit:Execute`; the bare key returns nothing (verified 2026-12-02). Step outputs are in the graph node's `outcomes.output.outputVariables`. Each line is JSON with an `out` field. Get the `logBaseKey` from `execution/v2/<id>?stageNodeId=<stage nodeUuid>&renderFullBottomGraph=true` → `executionGraph.nodeMap`.
 - 2026-12-01: The Kubernetes rolling step type is **`K8sRollingDeploy`** (rollback: `K8sRollingRollback`), not `K8sRollingDeployment`. A local YAML parse can't catch enum mistakes; only Harness schema validation does.
