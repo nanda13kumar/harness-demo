@@ -85,6 +85,16 @@ These are the working notes the lab brief asks for. Each exercise lists the deci
   - [ ] Both apps' JSON side by side
   - [ ] Forbidden cross-namespace attempt
 
+## 7. Build performance and security scanning
+
+- **Build speed:** 376 s → 160 s (warm cache) by building the two OS images in parallel, adding a registry layer cache, and preparing buildx once. The delegate is not in the build path (CI runs on Harness Cloud).
+- **Security gate:** Trivy (built-in STO step) failed the build on real CRITICAL CVEs in Tomcat and Spring. Patched what had a fix, recorded the rest as a time-boxed exception.
+- Details and measurements: [PERFORMANCE-AND-SECURITY.md](PERFORMANCE-AND-SECURITY.md).
+- **Screenshots:**
+  - [ ] Execution graph with the parallel build and scan steps
+  - [ ] Security Tests tab (the failed run 8 shows the findings)
+  - [ ] Build-time table (before / after)
+
 ## Other issues and observations
 
 - *(add anything else you run into while setting up in the Harness UI)*

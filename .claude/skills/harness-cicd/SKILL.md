@@ -96,6 +96,8 @@ The Git import's error only says "could not be parsed" for a bad step. Re-submit
   - Trivy step that works: `type: AquaTrivy`, `spec: {mode: orchestration, config: default, target: {type: container, detection: manual, name: <image>, variant: <tag>}, advanced: {log: {level: info}, fail_on_severity: critical}, privileged: true, image: {type: docker_v2, name: <image>, tag: <tag>}}`.
   - No account is needed for Trivy. The step log shows only totals; individual CVEs are in the Security Tests tab, or re-run `aquasec/trivy image --severity CRITICAL <image>` locally.
   - `fail_on_severity` failed the stage with a clear message, and Deploy was skipped.
+  - **Exceptions in Git:** the step's `advanced.args.cli: "--ignorefile /harness/.trivyignore"` is honored (the repo is mounted at `/harness`). Trivy's `.trivyignore` supports `CVE-… exp:YYYY-MM-DD`, so an exception expires and the gate fails again. Verified locally (exit 1 without, 0 with, 1 once expired) and in run 9. Excepted findings do not appear in the Security Tests tab.
+  - Cost: both scans in parallel took about 73 s; make them skippable (`security_scan` input) for quick iterations.
 - 2026-12-02: **A schema probe that is valid creates a real object.** An inline probe pipeline was accepted (HTTP 200) and had to be deleted (`DELETE /pipeline/api/pipelines/<id>`). To probe without side effects, use an invalid step type, which is rejected with the enum list.
 - 2026-12-02: Creating a new version of an existing template: `POST /template/api/templates?…&isNewTemplate=false&storeType=INLINE` with the new `versionLabel`. Old versions stay available.
 - 2026-12-02: Steps inside a `parallel:` group show up as separate nodes in the execution graph; per-step seconds are `(endTs-startTs)/1000`.

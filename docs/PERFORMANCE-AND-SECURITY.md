@@ -88,7 +88,7 @@ Your account has an **active free STO (Security Testing Orchestration) license**
 | Others | `Grype`, `Semgrep`, `OsvScanner`, `Gitleaks`, `Checkov`, `Veracode`, `Checkmarx`, `Fossa`, `Wiz`… | Various | Varies | Available |
 | Supply chain | `SscaOrchestration` (SBOM), `SscaEnforcement`, `SlsaVerification`, `SscaArtifactSigning` | SBOM, provenance, signing | No external account | Available (SSCA license is active) |
 
-How it's wired in: `Trivy Scan Ubuntu` and `Trivy Scan CentOS` run in parallel after the images are pushed, with `fail_on_severity: critical`. Findings appear in the execution's **Security Tests** tab. A runtime input `security_scan` (`true` / `false`) skips them for quick iterations.
+How it's wired in: `Trivy Scan Ubuntu` and `Trivy Scan CentOS` run in parallel after the images are pushed, with `fail_on_severity: critical`. Findings appear in the execution's **Security Tests** tab. A runtime input `security_scan` (`true` / `false`) skips them for quick iterations (saves about 75 s).
 
 ### What the first scan found (run 8)
 
@@ -101,6 +101,23 @@ The gate **worked**: both scans failed the build with `fail_on_severity is set t
 
 A scratch build with **Boot 3.5.16 and `tomcat.version=10.1.62`** passed all 6 tests and cut CRITICAL findings from 9 to 2 (both `spring-webmvc`). It also showed 5 HIGH findings in Jackson 2.21.4 that a version override would fix.
 
-**Takeaway for the panel:** the scanner caught real, fixable vulnerabilities that a plain build would never show. Options are to upgrade within 3.5.x, migrate to Boot 4, or record a time-boxed exemption for what can't be fixed yet. Which one is a risk-and-effort decision.
+### What was done about it (run 9, the full pipeline with scans on)
+
+| Action | Result |
+|---|---|
+| Upgraded **Spring Boot 3.5.7 → 3.5.16**, pinned **Tomcat 10.1.62** and **Jackson 2.21.9** (comments in `app/pom.xml`) | All 6 tests pass. CRITICAL findings 9 → 2, HIGH findings 9 → 0 (verified by scanning the rebuilt jar before pushing) |
+| The 2 remaining `spring-webmvc` CVEs have **no fix on the 6.2 line** | Recorded in **`.trivyignore`** with the reason, an owner, and an expiry (`exp:2027-02-28`). The scan step passes `--ignorefile /harness/.trivyignore` |
+| Checked the exception's behavior locally | No exception file: build fails (exit 1). Valid exception: passes (exit 0). **Expired exception: fails again** (exit 1) |
+| Pods in the cluster | Log `Spring Boot (v3.5.16)` and `Apache Tomcat/10.1.62` |
+
+Run 9 (code change, scans on): **276 s total**, Build 206 s, of which the two scans ran in parallel for about 73 s. Both scans passed.
+
+**Why this matters for the panel:**
+- The scanner caught real, fixable vulnerabilities that a plain build never shows.
+- The fix was verified before it was pushed.
+- The part with no fix is **tracked, justified and time-boxed** instead of being switched off, and the gate fails again when the date passes.
+- The follow-up is a deliberate migration to Spring Boot 4, which would clear the two remaining findings and let you delete `.trivyignore` and the pins.
+
+**Caveat:** `.trivyignore` hides those two findings from the scan results entirely, so they don't show in the Security Tests tab. The exception file in Git (reviewed like code) is the audit trail. Harness STO also has its own exemption workflow with approvals, which would keep them visible; that is a possible upgrade, not yet verified here.
 
 To add another scanner later: copy the Trivy step, change `type` and `spec.tool`-specific fields, and add its token as a Harness secret. **Which scanners to use is a policy decision.** Typical sets are one SCA tool (Snyk or Mend), one SAST tool (Sonar or Semgrep), one container scanner (Trivy), and a secrets scanner (Gitleaks), gated by an OPA policy.

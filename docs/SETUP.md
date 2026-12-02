@@ -174,6 +174,7 @@ To undo: `./scripts/local-dns.sh remove`, then stop the tunnel with Ctrl-C.
 | Git branch | `main` |
 | `os_variant` | `ubuntu` or `centos` |
 | `app_version` | `v1` |
+| `security_scan` | `true` (Trivy image scans, about 75 s extra, fails on un-excepted CRITICAL findings) or `false` |
 
 Then check from inside the cluster:
 
