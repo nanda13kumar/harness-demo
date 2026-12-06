@@ -13,7 +13,7 @@ CMD=${1:-}; ORG=${2:-}; PROJ=${3:-}; ID=${4:-}; EXTRA=${5:-}
 hscope "${ORG}" "${PROJ}"
 EXEC="/pipeline/api/pipelines/execution/v2/${ID}?accountIdentifier=${ACC}${SCOPE}"
 
-stage_uuid() { hapi GET "${EXEC}" | hjson 'puts (j["data"]["pipelineExecutionSummary"]["layoutNodeMap"].values.find{|x| x["nodeIdentifier"]==ARGV[0]}||{})["nodeUuid"].to_s' "$1" 2>/dev/null; }
+stage_uuid() { hapi GET "${EXEC}" | hjson 'puts (j["data"]["pipelineExecutionSummary"]["layoutNodeMap"].values.find{|x| x["nodeIdentifier"]==ARGV[1]}||{})["nodeUuid"].to_s' "$1" 2>/dev/null; }
 
 case "${CMD}" in
   run)
@@ -34,7 +34,7 @@ case "${CMD}" in
       echo "== ${st}"
       hapi GET "${EXEC}&stageNodeId=${sn}&renderFullBottomGraph=true" | hjson 'n=j["data"]["executionGraph"]["nodeMap"].values.select{|x| x["startTs"] && x["endTs"] && x["stepType"]!~/NG_EXECUTION|STAGE|IntegrationStageStepPMS|^Parallel|SECTION|FORK/i}.sort_by{|x| x["startTs"]}; t0=n.map{|x| x["startTs"]}.min; n.each{|x| printf("  +%4ds %4ds  %-26s %s\n", (x["startTs"]-t0)/1000, (x["endTs"]-x["startTs"])/1000, x["name"], x["status"])}' 2>/dev/null
     done
-    hapi GET "${EXEC}" | hjson 's=j["data"]["pipelineExecutionSummary"]; puts "== total #{(s["endTs"]-s["startTs"])/1000}s status=#{s["status"]}"' ;;
+    hapi GET "${EXEC}" | hjson 's=j["data"]["pipelineExecutionSummary"]; e=s["endTs"]||(Time.now.to_f*1000).to_i; puts "== total #{(e-s["startTs"])/1000}s status=#{s["status"]}#{" (still running)" unless s["endTs"]}"' ;;
   logs)
     sn=$(stage_uuid "${EXTRA:-Build}")
     hapi GET "${EXEC}&stageNodeId=${sn}&renderFullBottomGraph=true" | hjson 'j["data"]["executionGraph"]["nodeMap"].values.select{|n| n["logBaseKey"] && %w[Failed Errored].include?(n["status"])}.each{|n| puts "#{n["name"]}\t#{n["logBaseKey"]}\t#{n["stepType"]}"}' \

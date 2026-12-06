@@ -17,7 +17,7 @@ YAML lives in `.harness/account/` (shared) and `.harness/projects/<project>/`.
 
 ## 0. Prerequisites
 
-- minikube running (`minikube status`). Then create both namespaces and grant each delegate access to its own:
+- minikube running (`minikube status`). **Give each node at least 3–4 GiB:** `minikube-cluster.sh` defaults to 2048 MB per node, which starved the Java delegates (restarts, failed deploys). For an existing cluster: `docker update --memory 3g --memory-swap 3g minikube minikube-m02 minikube-m03`. For a new one: `MEMORY=4096 ./minikube-cluster.sh start`. Then create both namespaces and grant each delegate access to its own:
   ```bash
   ./scripts/demo-env.sh create account
   ./scripts/demo-env.sh create project

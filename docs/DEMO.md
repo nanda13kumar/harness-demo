@@ -12,6 +12,7 @@ The story: **the same app, two delegate scopes.** It shows how a customer choose
    ./scripts/demo-env.sh status project     # "yes" only for its own namespace
    # a delegate crash-looping on DNS after a restart: delete its pod
    ```
+   Keep the Mac awake for the whole session (`caffeinate -d` in a spare terminal): sleep/wake makes the delegates miss health checks and restart. Check `kubectl get pods -n harness -n harness-delegate-project` shows 0 recent restarts.
    In Harness, check that both delegates show **Connected**: Account Settings → Delegates, and Project demo-java-build → Project Settings → Delegates.
 2. Run both pipelines once (`ubuntu`, `v1`) and approve the project one. This warms the build and leaves healthy releases to roll back to.
 3. Open these tabs:

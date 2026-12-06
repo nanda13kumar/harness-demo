@@ -42,6 +42,15 @@ spec:
       serviceAccountName: harness-demo-project-delegate
       terminationGracePeriodSeconds: 600   # let running tasks finish on shutdown
       restartPolicy: Always
+      # Prefer worker nodes: keep the Java delegate off the control-plane node (apiserver, etcd)
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: node-role.kubernetes.io/worker
+                    operator: Exists
       securityContext:
         fsGroup: 1001
         runAsUser: 1001
@@ -61,13 +70,15 @@ spec:
               port: 3460
             initialDelaySeconds: 30
             periodSeconds: 10
+            timeoutSeconds: 5
             failureThreshold: 30            # JVM start + registration can take a few minutes
           livenessProbe:
             httpGet:
               path: /api/health
               port: 3460
-            periodSeconds: 10
-            failureThreshold: 3
+            periodSeconds: 15
+            timeoutSeconds: 10              # the default (1 s) killed the delegate whenever the node was busy
+            failureThreshold: 8             # ~2 minutes of misses before a restart
           env:
             - name: JAVA_OPTS
               value: "-Xms64M"

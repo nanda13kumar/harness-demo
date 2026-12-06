@@ -92,6 +92,9 @@ The Git import's error only says "could not be parsed" for a bad step. Re-submit
 
 ## Lessons learned
 
+- 2026-12-06: **Where a failed Kubernetes deploy step explains itself:** its log is empty under the plain key, but the graph node's `failureInfo.message` / `responseMessages` (and `unitProgresses`, e.g. `Fetch Files=FAILURE`) carry the real reason. `scripts/harness-exec.sh` prints step logs; read `failureInfo` for deploy steps. A message like `Delegate(s) don't have selectors […]` means the delegate was not active at that moment (restarting or starved), not that the selector is wrong.
+- 2026-12-06: Moving a pipeline to a new org/project: rename `.harness/projects/<project>/`, change `orgIdentifier`/`projectIdentifier` in every entity, then create connector, environment, infrastructure, service and import the pipeline in the new scope. Account-level connectors and templates (`account.` prefix) need no change.
+- 2026-12-06: Helper pitfalls in `scripts/harness-api.sh`: never name a local variable `path` (zsh ties it to `$PATH`); `hjson 'expr' arg` exposes extra arguments as `ARGV[1..]`, because `ARGV[0]` is the expression.
 - 2026-12-02: **Security scanning with the built-in STO steps** (free STO license active here; `AquaTrivy`, `Snyk`, `Sonarqube`, `Mend`, `Grype`, `Semgrep`, `OsvScanner`, `Gitleaks`… are valid step types in a CI stage; list them by submitting an invalid type to `POST /pipeline/api/pipelines/v2` and reading the enum in the error).
   - Trivy step that works: `type: AquaTrivy`, `spec: {mode: orchestration, config: default, target: {type: container, detection: manual, name: <image>, variant: <tag>}, advanced: {log: {level: info}, fail_on_severity: critical}, privileged: true, image: {type: docker_v2, name: <image>, tag: <tag>}}`.
   - No account is needed for Trivy. The step log shows only totals; individual CVEs are in the Security Tests tab, or re-run `aquasec/trivy image --severity CRITICAL <image>` locally.
