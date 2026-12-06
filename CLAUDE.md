@@ -8,7 +8,7 @@
 - **Public repo:** never commit secrets, tokens, the Harness account ID, or personal email addresses. Use placeholders.
 - **Two pipelines, same app:**
   - `account-delegate-demo` lives in `default`/`default_project` and deploys through the account delegate `harness-delegate`.
-  - `project-delegate-demo` lives in `demo`/`harness_demo` and deploys through the project delegate `harness-demo-project-delegate`.
+  - `project-delegate-demo` lives in `Org_A`/`demo_java_build` and deploys through the project delegate `harness-demo-project-delegate`.
   - Shared connectors, secrets and templates are at account scope (`account.` prefix).
   - Free plan: custom roles are deferred (docs/RBAC.md).
 - **No Harness API access** from this machine (yet). Anything Harness-side is unverified until the user confirms it in the UI, so say so.

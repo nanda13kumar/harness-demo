@@ -12,7 +12,7 @@ The story: **the same app, two delegate scopes.** It shows how a customer choose
    ./scripts/demo-env.sh status project     # "yes" only for its own namespace
    # a delegate crash-looping on DNS after a restart: delete its pod
    ```
-   In Harness, check that both delegates show **Connected**: Account Settings → Delegates, and Project harness-demo → Project Settings → Delegates.
+   In Harness, check that both delegates show **Connected**: Account Settings → Delegates, and Project demo-java-build → Project Settings → Delegates.
 2. Run both pipelines once (`ubuntu`, `v1`) and approve the project one. This warms the build and leaves healthy releases to roll back to.
 3. Open these tabs:
    - both pipelines
@@ -31,7 +31,7 @@ Use the README diagram. Points to make:
 - **Shared at account level, used with the `account.` prefix:** GitHub and Docker Hub connectors, secrets and step templates. One definition, reused by both projects.
 - **What a delegate's scope decides:** which pipelines can *send work* to it.
   - The account delegate can be used by any project.
-  - The project delegate can only be used inside `harness_demo`. Its connector is invisible elsewhere.
+  - The project delegate can only be used inside `demo_java_build`. Its connector is invisible elsewhere.
 - **What a delegate's Kubernetes service account decides:** what it can *do* once it has the work.
   - Show `demo-env.sh status account`: `cluster-admin`, yes to everything.
   - Then `status project`: one namespace only.

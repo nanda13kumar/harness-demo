@@ -1,4 +1,4 @@
-# Project-level Harness delegate for project "harness_demo" (org "demo"), with NO
+# Project-level Harness delegate for project "demo_java_build" (org "Org_A"), with NO
 # cluster-wide rights.
 #
 # - Scope (account/org/project) comes from the delegate TOKEN: create the token under

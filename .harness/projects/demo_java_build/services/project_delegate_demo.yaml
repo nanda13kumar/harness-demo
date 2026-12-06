@@ -1,8 +1,8 @@
 service:
   name: project-delegate-demo
   identifier: project_delegate_demo
-  orgIdentifier: demo
-  projectIdentifier: harness_demo
+  orgIdentifier: Org_A
+  projectIdentifier: demo_java_build
   serviceDefinition:
     type: Kubernetes
     spec:

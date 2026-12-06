@@ -9,7 +9,7 @@ description: Design or review Harness platform structure and access control - ac
 
 - A **role binding** combines three things: a **principal** (user group or service account), a **role** (permissions) and a **resource group** (which resources). It's made **at a scope** (account, org or project).
 - Resources and groups at a higher scope are inherited **downward** only.
-- **Bind groups, never individual users.** Create groups at the highest scope where they'll need bindings. In this repo that's org `demo`, so the same group can be bound at org and project level.
+- **Bind groups, never individual users.** Create groups at the highest scope where they'll need bindings. In this repo that's org `Org_A`, so the same group can be bound at org and project level.
 
 ## Placement heuristics
 

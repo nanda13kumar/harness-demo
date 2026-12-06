@@ -17,7 +17,7 @@ description: Write, change or review Harness (harness.io) NG YAML in this repo -
 |---|---|---|---|---|
 | GitHub and Docker Hub connectors, secrets, step templates, k8s connector to the account delegate | Account | `.harness/account/` | **neither** org nor project | `account.<id>`, `<+secrets.getValue("account.<id>")>` |
 | `account-delegate-demo` pipeline, service, env, infra | `default` / `default_project` | `.harness/projects/default_project/` | both | bare `<id>` |
-| `project-delegate-demo` pipeline, service, env, infra, k8s connector to the project delegate | `demo` / `harness_demo` | `.harness/projects/harness_demo/` | both | bare `<id>` |
+| `project-delegate-demo` pipeline, service, env, infra, k8s connector to the project delegate | `Org_A` / `demo_java_build` | `.harness/projects/demo_java_build/` | both | bare `<id>` |
 
 - **The two pipelines are generated from one definition.** They differ only in app name, delegate variables, k8s connector and the Approval stage.
 - When editing, change both, or better, regenerate both from one script, so they can't drift.
@@ -26,7 +26,7 @@ description: Write, change or review Harness (harness.io) NG YAML in this repo -
 Rules:
 - A reference to a higher scope **must** carry the prefix (`org.` or `account.`). Same-scope references are bare. A connector at org scope refers to an org secret by its bare ID.
 - Scope flows downward only: project → org → account. Never reference sideways (another project) or downward.
-- Identifiers match `^[a-zA-Z_][0-9a-zA-Z_]*$`: **no hyphens**. Display names may contain hyphens (project name `harness-demo`, identifier `harness_demo`).
+- Identifiers match `^[a-zA-Z_][0-9a-zA-Z_]*$`: **no hyphens**. Display names may contain hyphens (project name `demo-java-build`, identifier `demo_java_build`).
 
 ## Conventions
 

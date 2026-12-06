@@ -4,9 +4,9 @@ Two pipelines deploy the same app to your local minikube. They differ only in **
 
 | | `account-delegate-demo` | `project-delegate-demo` |
 |---|---|---|
-| Harness location | org `default`, project `default_project` | org `demo`, project `harness-demo` (`harness_demo`) |
+| Harness location | org `default`, project `default_project` | org `Org_A`, project `demo-java-build` (`demo_java_build`) |
 | Delegate | `harness-delegate`: account-level, already installed (ns `harness`) | `harness-demo-project-delegate`: project-level (ns `harness-delegate-project`) |
-| Kubernetes connector | `account.minikube_account_delegate`, usable from **any** project | `minikube_project_delegate`, visible **only** in `harness_demo` |
+| Kubernetes connector | `account.minikube_account_delegate`, usable from **any** project | `minikube_project_delegate`, visible **only** in `demo_java_build` |
 | Delegate's Kubernetes permissions | `cluster-admin` (Harness's default manifest) | Role in `project-delegate-demo` only |
 | Namespace / app | `account-delegate-demo` | `project-delegate-demo` |
 | Stages | Build → Deploy | Build → **Approval** → Deploy |
@@ -103,16 +103,15 @@ Check that the delegate is Connected under **Account Settings → Delegates** (`
 - 2/2 pods run `nanda13kumar/demo-service:account-delegate-demo-4-ubuntu`.
 - `GET /` reports `delegate.scope=account` and the run's execution ID.
 
-## 3. Pipeline 2: `project-delegate-demo` (org demo / project harness-demo)
+## 3. Pipeline 2: `project-delegate-demo` (org Org_A / project demo-java-build)
 
 ### Org and project
 
-1. **Account Settings → Organizations → + New Organization:** name `demo`, identifier `demo`, tag `env:dev`.
-2. Org **demo → Projects → + New Project:** name `harness-demo`. **Change the identifier to `harness_demo`** (identifiers can't contain `-`). Modules: CI and CD.
+Created in the UI: org **`Org_A`**, project **`demo-java-build`** (identifier `demo_java_build`; identifiers can't contain `-`). Modules: CI, CD and STO.
 
 ### Project-level delegate
 
-1. Project **harness-demo → Project Settings → Delegates → Tokens → + New Token.** Name it `harness-demo-project-delegate-token` and copy it. Creating the token at **project** scope is what makes the delegate project-level.
+1. **Project demo-java-build → Project Settings → Delegates → Tokens → + New Token** (name `harness-demo-project-delegate-token`). Creating the token at **project** scope is what makes the delegate project-level. (This can also be done through the API: `POST /ng/api/delegate-token-ng` with the org and project identifiers.)
 2. Install it. Your account ID is in the Harness URL after `/account/`:
    ```bash
    HARNESS_ACCOUNT_ID=<your-account-id> ./scripts/install-delegate.sh install   # prompts for the token (hidden)
@@ -122,12 +121,12 @@ Check that the delegate is Connected under **Account Settings → Delegates** (`
 
 ### Project entities
 
-From `.harness/projects/harness_demo/`, inside project **harness-demo**:
+From `.harness/projects/demo_java_build/`, inside project **demo-java-build**:
 
 1. **Project Settings → Connectors → + New Connector → Kubernetes cluster:** identifier `minikube_project_delegate`, "Use the credentials of a specific Harness Delegate", selector `harness-demo-project-delegate`.
 2. **Environments → +:** paste `environments/dev.yaml`. Then **Infrastructure Definitions → +:** paste `infrastructures/minikube_project_delegate.yaml`.
 3. **Services → +:** paste `services/project_delegate_demo.yaml`.
-4. **Pipelines → + Create → Import From Git:** path `.harness/projects/harness_demo/pipelines/project-delegate-demo.yaml`.
+4. **Pipelines → + Create → Import From Git:** path `.harness/projects/demo_java_build/pipelines/project-delegate-demo.yaml`.
 
 The **Approval** stage uses the built-in group `_project_all_users`, so you can approve your own run for now. Once real users and roles exist (see [RBAC.md](RBAC.md)), switch it to a tech-lead group with `disallowPipelineExecutor: true`.
 
@@ -190,7 +189,7 @@ Each response names its delegate:
  "app":"project-delegate-demo","version":"v2","hostname":"project-delegate-demo-75d89d8db-tqs49","os":"CentOS Stream 9","arch":"aarch64",
  "startedAt":"2026-12-01T17:46:51.412Z",
  "delegate":{"scope":"project","name":"harness-demo-project-delegate"},
- "deployment":{"harnessOrg":"demo","harnessProject":"harness_demo","pipeline":"project_delegate_demo","executionId":"…","buildNumber":"1"}}
+ "deployment":{"harnessOrg":"Org_A","harnessProject":"demo_java_build","pipeline":"project_delegate_demo","executionId":"…","buildNumber":"1"}}
 ```
 
 Image tags are unique per pipeline: `nanda13kumar/demo-service:<app_name>-<build #>-<os>`. Both pipelines start at build #1, so without the app prefix the tags would collide.

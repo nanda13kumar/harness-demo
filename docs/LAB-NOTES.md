@@ -65,7 +65,7 @@ These are the working notes the lab brief asks for. Each exercise lists the deci
 
 - **Two pipelines for the same app,** to contrast delegate scopes:
   - `account-delegate-demo` runs in `default_project` through the **account-level** `harness-delegate`.
-  - `project-delegate-demo` runs in org `demo` / project `harness_demo` through the **project-level** `harness-demo-project-delegate`.
+  - `project-delegate-demo` runs in org `Org_A` / project `demo_java_build` through the **project-level** `harness-demo-project-delegate`.
 - **Shared at account scope:** GitHub and Docker Hub connectors, their secrets, and both step templates. Projects refer to them as `account.<id>`. The Kubernetes connector for the account delegate is account-scoped. The one for the project delegate is project-scoped, so other projects can't see or select it.
 - **Lesson: two independent layers.**
   - A delegate's *Harness scope* (set by the token it was installed with) controls **who can send it work**.

@@ -1,4 +1,4 @@
-# Access control: least privilege for the `demo` org (phase 2)
+# Access control: least privilege for the `Org_A` org (phase 2)
 
 > **Status: deferred until a paid license is available.** Custom roles, resource groups and multiple user groups depend on the Harness tier. The current setup (two pipelines, account-level and project-level delegates) runs on the free plan without this.
 >
@@ -7,7 +7,7 @@
 > - **The project pipeline's Approval stage currently uses `_project_all_users`** with `disallowPipelineExecutor: false`. Switch it to `org.demo_tech_leads` with `true`.
 > - **The delegate in the demo project is now project-level** (`harness-demo-project-delegate`), not an org-level `demo-dev-delegate`. DevOps manages it through a project binding, or the org binding that includes child scopes.
 
-This sets up a small version of an enterprise team, scoped to org `demo` and project `harness_demo`:
+This sets up a small version of an enterprise team, scoped to org `Org_A` and project `demo_java_build`:
 
 | Persona | How many | Principal |
 |---|---|---|
@@ -32,12 +32,12 @@ Each binding is made at a **scope** (account, org or project). The rules followe
 ## The target model
 
 ```text
-Org "demo"
+Org "Org_A"
   ├── shared resources (owned by DevOps): connectors, secrets, templates, delegate
   │     demo_devops                     → org_platform_engineer  @ All resources incl. child scopes
   │     demo_developers, demo_tech_leads,
   │     demo_automation                 → org_shared_consumer    @ rg_org_shared
-  └── Project "harness_demo" (pipeline, service, environment dev [PreProduction], infra)
+  └── Project "demo_java_build" (pipeline, service, environment dev [PreProduction], infra)
         demo_developers, demo_tech_leads → project_developer      @ rg_project_preprod
         demo_automation                  → Pipeline Executor      @ rg_project_preprod
         demo_tech_leads                  → named approver in the pipeline's Approval stage
@@ -168,7 +168,7 @@ Role bindings:
 - **Org:** `org_shared_consumer` on `rg_org_shared`
 - **Project** (Project Settings → Access Control → Service Accounts, or its role bindings): built-in **Pipeline Executor** on `rg_project_preprod`
 
-If the project screen doesn't offer org-level service accounts, there's another way. Bind it at org scope to Pipeline Executor, on an org resource group limited to project `harness_demo`, with Pipelines, Services and Environments (Pre-Production) selected.
+If the project screen doesn't offer org-level service accounts, there's another way. Bind it at org scope to Pipeline Executor, on an org resource group limited to project `demo_java_build`, with Pipelines, Services and Environments (Pre-Production) selected.
 
 Then **API Keys → + API Key → + Token**, with an expiry of 30 days or less. Store the token in a password manager. It's shown only once.
 
@@ -177,7 +177,7 @@ What the service account can do: start the pipeline, for example from another CI
 ```bash
 # Start the pipeline as the service account. Check the endpoint against the Harness API docs ("Execute a Pipeline").
 curl -sS -X POST \
-  "https://app.harness.io/gateway/pipeline/api/pipeline/execute/demo_service_ci_cd?accountIdentifier=$HARNESS_ACCOUNT_ID&orgIdentifier=demo&projectIdentifier=harness_demo&branch=main" \
+  "https://app.harness.io/gateway/pipeline/api/pipeline/execute/demo_service_ci_cd?accountIdentifier=$HARNESS_ACCOUNT_ID&orgIdentifier=Org_A&projectIdentifier=demo_java_build&branch=main" \
   -H "x-api-key: $HARNESS_SA_TOKEN" -H "Content-Type: application/yaml" \
   --data-binary @- <<'EOF'
 pipeline:

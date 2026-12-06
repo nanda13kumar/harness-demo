@@ -19,7 +19,7 @@ Harness's generated manifest binds the delegate to `cluster-admin`. **Never ship
 | Profile | Delegate (Harness scope) | Its service account | App namespace | Cluster-wide rights |
 |---|---|---|---|---|
 | `account` | `harness-delegate` (account) | `harness:default` | `account-delegate-demo` | **cluster-admin**: Harness-generated manifest, kept for the contrast |
-| `project` | `harness-demo-project-delegate` (project `harness_demo`) | `harness-delegate-project:harness-demo-project-delegate` | `project-delegate-demo` | none |
+| `project` | `harness-demo-project-delegate` (project `demo_java_build`) | `harness-delegate-project:harness-demo-project-delegate` | `project-delegate-demo` | none |
 
 - `demo-env.sh status <profile>` prints the permission check, and warns when the service account has `cluster-admin`.
 - To tighten the account delegate: delete the `harness-cluster-admin` ClusterRoleBinding. Its namespace Role is already in place.

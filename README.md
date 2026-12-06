@@ -5,7 +5,7 @@ One Java (Spring Boot) microservice, delivered by **two Harness CI/CD pipelines*
 | App | Harness location | Delegate | What it shows |
 |---|---|---|---|
 | **`account-delegate-demo`** | org `default` / `default_project` | `harness-delegate` (**account**-level, `cluster-admin`) | One delegate shared by every org and project: simple, but broad |
-| **`project-delegate-demo`** | org `demo` / project `harness-demo` | `harness-demo-project-delegate` (**project**-level, one namespace only) | Isolation: only this project can use it, and it can only touch its own namespace |
+| **`project-delegate-demo`** | org `Org_A` / project `demo-java-build` | `harness-demo-project-delegate` (**project**-level, one namespace only) | Isolation: only this project can use it, and it can only touch its own namespace |
 
 Both pipelines:
 - build **multi-arch** images (`linux/amd64` and `linux/arm64`) with **Ubuntu** and **CentOS** bases on **Harness Cloud**
@@ -22,7 +22,7 @@ flowchart LR
       direction TB
       ACC["Account: GitHub + Docker Hub connectors,<br/>secrets, step templates,<br/>k8s connector → account delegate"]
       P1["default_project<br/>pipeline account-delegate-demo"]
-      P2["org demo / harness_demo<br/>pipeline project-delegate-demo<br/>+ k8s connector → project delegate"]
+      P2["org Org_A / demo_java_build<br/>pipeline project-delegate-demo<br/>+ k8s connector → project delegate"]
       ACC -.shared.-> P1 & P2
     end
     CI["Harness Cloud CI<br/>tests + buildx (amd64/arm64,<br/>Ubuntu/CentOS)"] --> DH[(Docker Hub<br/>nanda13kumar/demo-service)]
@@ -47,7 +47,7 @@ Delegates only make **outbound** connections to Harness, so the laptop needs no 
  "app":"project-delegate-demo","version":"v2","hostname":"project-delegate-demo-75d89d8db-tqs49",
  "os":"CentOS Stream 9","arch":"aarch64","startedAt":"2026-12-01T17:46:51.412Z",
  "delegate":{"scope":"project","name":"harness-demo-project-delegate"},
- "deployment":{"harnessOrg":"demo","harnessProject":"harness_demo","pipeline":"project_delegate_demo","executionId":"…","buildNumber":"1"}}
+ "deployment":{"harnessOrg":"Org_A","harnessProject":"demo_java_build","pipeline":"project_delegate_demo","executionId":"…","buildNumber":"1"}}
 ```
 
 | Field | Source |
@@ -69,7 +69,7 @@ Outside Harness (for example `docker run`), the delegate fields are `none` and t
 | [`k8s/`](k8s/) | Deployment, Service and Ingress (`<app>.nandakumar.com`), templated with one `values.yaml` shared by both pipelines |
 | [`.harness/account/`](.harness/account/) | Shared: GitHub, Docker Hub and account-delegate Kubernetes connectors; step templates |
 | [`.harness/projects/default_project/`](.harness/projects/default_project/) | `account-delegate-demo` pipeline, service, environment, infrastructure |
-| [`.harness/projects/harness_demo/`](.harness/projects/harness_demo/) | `project-delegate-demo` pipeline, service, environment, infrastructure, project-delegate Kubernetes connector |
+| [`.harness/projects/demo_java_build/`](.harness/projects/demo_java_build/) | `project-delegate-demo` pipeline, service, environment, infrastructure, project-delegate Kubernetes connector |
 | [`delegate/`](delegate/) and [`scripts/install-delegate.sh`](scripts/install-delegate.sh) | Project-level delegate with no cluster-wide permissions |
 | [`scripts/local-dns.sh`](scripts/local-dns.sh) | `add`, `remove` or `check` for the local `*.nandakumar.com` names (`/etc/hosts` → `minikube tunnel`) |
 | [`scripts/demo-env.sh`](scripts/demo-env.sh) | `create`, `delete` or `status` for the `account` or `project` app namespace, plus the delegate's namespace grant and a permission check |

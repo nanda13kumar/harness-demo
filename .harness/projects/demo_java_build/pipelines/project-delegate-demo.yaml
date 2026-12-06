@@ -1,4 +1,4 @@
-# project-delegate-demo: Deploys through the PROJECT-level delegate (usable only inside project harness_demo).
+# project-delegate-demo: Deploys through the PROJECT-level delegate (usable only inside project demo_java_build).
 # Flow: Build -> Approval -> Deploy
 # CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
 # CD: rolling deploy to minikube namespace "project-delegate-demo" via delegate "harness-demo-project-delegate",
@@ -8,8 +8,8 @@
 pipeline:
   name: project-delegate-demo
   identifier: project_delegate_demo
-  projectIdentifier: harness_demo
-  orgIdentifier: demo
+  projectIdentifier: demo_java_build
+  orgIdentifier: Org_A
   tags:
     app: project-delegate-demo
     delegate-scope: project

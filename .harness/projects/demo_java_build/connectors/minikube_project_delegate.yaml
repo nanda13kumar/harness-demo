@@ -1,11 +1,11 @@
-# Project-level Kubernetes connector (project harness_demo): deploys through the
+# Project-level Kubernetes connector (project demo_java_build): deploys through the
 # PROJECT-level delegate "harness-demo-project-delegate", whose service account may only
 # touch namespace project-delegate-demo. Invisible to every other project.
 connector:
   name: minikube_project_delegate
   identifier: minikube_project_delegate
-  orgIdentifier: demo
-  projectIdentifier: harness_demo
+  orgIdentifier: Org_A
+  projectIdentifier: demo_java_build
   type: K8sCluster
   spec:
     credential:

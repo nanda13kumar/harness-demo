@@ -5,7 +5,7 @@
 #
 # install needs:
 #   HARNESS_ACCOUNT_ID      - your account ID (in the Harness URL after /account/)
-#   HARNESS_DELEGATE_TOKEN  - token from project harness-demo -> Project Settings -> Delegates -> Tokens.
+#   HARNESS_DELEGATE_TOKEN  - token from project demo-java-build -> Project Settings -> Delegates -> Tokens.
 #                             Prompted for (hidden input) if not set; never written to disk.
 #
 # Optional env overrides: KUBE_CONTEXT (default minikube), DELEGATE_IMAGE
@@ -46,7 +46,7 @@ install_delegate() {
 
   log INFO "Waiting for the delegate to register (up to 5 minutes)"
   if k rollout status deployment "${NAME}" -n "${NAMESPACE}" --timeout=540s; then
-    log INFO "Delegate pod is Ready. Check project harness-demo -> Project Settings -> Delegates for '${NAME}' (Connected)"
+    log INFO "Delegate pod is Ready. Check project demo-java-build -> Project Settings -> Delegates for '${NAME}' (Connected)"
   else
     log ERROR "Delegate not ready. Logs: kubectl logs -n ${NAMESPACE} deploy/${NAME}"
     exit 1
@@ -57,7 +57,7 @@ install_delegate() {
 uninstall_delegate() {
   log INFO "Deleting namespace '${NAMESPACE}' (delegate, service account, token secret)"
   k delete namespace "${NAMESPACE}" --ignore-not-found --wait=true --timeout=660s
-  log INFO "Done. Also remove '${NAME}' in Harness: project harness-demo -> Project Settings -> Delegates"
+  log INFO "Done. Also remove '${NAME}' in Harness: project demo-java-build -> Project Settings -> Delegates"
 }
 
 status_delegate() {
