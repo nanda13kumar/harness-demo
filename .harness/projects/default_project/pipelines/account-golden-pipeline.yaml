@@ -189,7 +189,7 @@ pipeline:
                     advanced:
                       log:
                         level: info
-                      fail_on_severity: CRITICAL        # any CRITICAL finding fails the build
+                      fail_on_severity: critical        # any CRITICAL finding fails the build (Harness enum is lowercase)
                       args:
                         cli: "--ignorefile /harness/.trivyignore"   # time-boxed, expiring exceptions only
                     privileged: true
