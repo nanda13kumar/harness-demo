@@ -68,6 +68,10 @@ pipeline:
         type: CI
         spec:
           cloneCodebase: true
+          # Volume shared by the container steps. The workspace path differs between build infrastructures
+          # (/harness on Cloud, a temp folder on the local runner), so the scanners read their config here.
+          sharedPaths:
+            - /scan-config
           # Local runner on the Mac (start it first: scripts/local-runner.sh start). Steps with an image run
           # in containers; steps without one run directly on the Mac, using its Docker and shell.
           platform:
@@ -87,6 +91,7 @@ pipeline:
                     image: maven:3.9.11-eclipse-temurin-21
                     shell: Sh
                     command: |
+                      cp .trivyignore /scan-config/.trivyignore   # for the Trivy steps below
                       cd app
                       mvn -B test
                     reports:
@@ -169,7 +174,7 @@ pipeline:
                             level: info
                           fail_on_severity: critical      # fail the build on CRITICAL findings
                           args:
-                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
+                            cli: "--ignorefile /scan-config/.trivyignore"   # time-boxed exceptions, see .trivyignore
                         privileged: true
                         image:
                           type: docker_v2
@@ -195,7 +200,7 @@ pipeline:
                             level: info
                           fail_on_severity: critical      # fail the build on CRITICAL findings
                           args:
-                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
+                            cli: "--ignorefile /scan-config/.trivyignore"   # time-boxed exceptions, see .trivyignore
                         privileged: true
                         image:
                           type: docker_v2
