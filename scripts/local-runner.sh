@@ -20,6 +20,7 @@ PID_FILE="${DIR}/runner.pid"
 LOG_FILE="${DIR}/runner.log"
 NS="harness"
 DEPLOY="harness-delegate"
+# DELEGATE_TAGS=macos-arm64 is required: Harness routes MacOS/Arm64 Docker builds only to that selector
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 running() { [[ -f "${PID_FILE}" ]] && kill -0 "$(cat "${PID_FILE}")" 2>/dev/null; }
@@ -45,7 +46,7 @@ start() {
     running || { log ERROR "Runner exited; see ${LOG_FILE}"; tail -20 "${LOG_FILE}"; exit 1; }
   fi
   log INFO "Pointing delegate ${NS}/${DEPLOY} at the runner (restarts the delegate pod)"
-  kubectl -n "${NS}" set env "deploy/${DEPLOY}" RUNNER_URL=http://host.minikube.internal:3000
+  kubectl -n "${NS}" set env "deploy/${DEPLOY}" RUNNER_URL=http://host.minikube.internal:3000 DELEGATE_TAGS=macos-arm64
   kubectl -n "${NS}" rollout status "deploy/${DEPLOY}" --timeout=300s
   status
 }

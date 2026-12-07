@@ -129,3 +129,4 @@ The Git import's error only says "could not be parsed" for a bad step. Re-submit
 
 - 2026-12-07: On the Free CI plan (checked: edition FREE), docs say Kubernetes build infrastructure needs a paid plan; the self-hosted option is the local Docker runner (`runtime: Docker`, `scripts/local-runner.sh`). Not yet proven with a run.
 - 2026-12-07: Rate cards: Free plan 1,000 HSU/month; 60 per repo built, 1 per deployment event, 1 per STO scan; builds on own infrastructure carry no compute charge. `kubectl set env` for RUNNER_URL rolls the delegate (old pod stays until the new one is Ready, about 4 min).
+- 2026-12-07: Local runner run failed at Initialize with "Delegate(s) don't have selectors [macos-arm64]": for `platform: MacOS/Arm64` + `runtime: Docker` the delegate needs `DELEGATE_TAGS=macos-arm64` (set by `scripts/local-runner.sh start`).
