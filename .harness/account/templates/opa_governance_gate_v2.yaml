@@ -11,7 +11,7 @@
 template:
   name: OPA Governance Gate
   identifier: opa_governance_gate
-  versionLabel: v1
+  versionLabel: v2
   type: Step
   tags:
     category: governance
@@ -29,10 +29,13 @@ template:
         WORK=$(mktemp -d)
         cp "${PIPELINE_FILE}" "${WORK}/pipeline.yaml"
         # Put the concrete run-time release_version into the input, as Harness would on "On Run"
-        docker run --rm -v "${WORK}:/w" -e RV="${RELEASE_VERSION}" mikefarah/yq:4 \
+        # Containers run as the build user: the temp dir is private to that user, and a different container
+        # user fails with "permission denied" (it only worked locally because Docker Desktop hides ownership).
+        UIDGID="$(id -u):$(id -g)"
+        docker run --rm --user "${UIDGID}" -v "${WORK}:/w" -e RV="${RELEASE_VERSION}" mikefarah/yq:4 \
           -i '(.pipeline.variables[] | select(.name == "release_version") | .value) = strenv(RV)' /w/pipeline.yaml
         echo "Evaluating ${POLICY_DIR} against ${PIPELINE_FILE} (release_version=${RELEASE_VERSION})"
-        VIOLATIONS=$(docker run --rm -v "$PWD/${POLICY_DIR}:/p" -v "${WORK}:/w" openpolicyagent/opa:latest \
+        VIOLATIONS=$(docker run --rm --user "${UIDGID}" -v "$PWD/${POLICY_DIR}:/p" -v "${WORK}:/w" openpolicyagent/opa:latest \
           eval --v0-compatible --ignore '*_test.rego' -d /p -i /w/pipeline.yaml --format raw \
           'concat("\n", [m | m := data.pipeline.deny[_]])')
         if [ -n "${VIOLATIONS}" ]; then

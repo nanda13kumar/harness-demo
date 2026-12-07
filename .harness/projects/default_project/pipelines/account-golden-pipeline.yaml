@@ -100,7 +100,7 @@ pipeline:
                   identifier: OPA_Governance_Gate
                   template:
                     templateRef: account.opa_governance_gate
-                    versionLabel: v1
+                    versionLabel: v2
                     templateInputs:
                       type: Run
                       spec:
