@@ -128,6 +128,8 @@ From `.harness/projects/demo_java_build/`, inside project **demo-java-build**:
 3. **Services → +:** paste `services/project_delegate_demo.yaml`.
 4. **Pipelines → + Create → Import From Git:** path `.harness/projects/demo_java_build/pipelines/project-delegate-demo.yaml`.
 
+**Verified 2026-12-07:** run #5 of `project-delegate-demo` (Org_A / demo_java_build) succeeded: Build, Approval, Rolling Deployment, Smoke Test and Publish URLs. `http://project-app.nandakumar.com/` returns `delegate.scope=project`, `delegate.name=harness-demo-project-delegate`, `harnessOrg=Org_A`, `harnessProject=demo_java_build`. Two earlier runs failed or expired for infrastructure/operational reasons (starved delegate node, unattended approval); see the skills for the lessons.
+
 The **Approval** stage uses the built-in group `_project_all_users`, so you can approve your own run for now. Once real users and roles exist (see [RBAC.md](RBAC.md)), switch it to a tech-lead group with `disallowPipelineExecutor: true`.
 
 ## 4. Browser access: `http://<app>.nandakumar.com/`
