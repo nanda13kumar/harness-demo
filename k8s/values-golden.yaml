@@ -1,0 +1,28 @@
+# Values for the GOLDEN pipeline's service only (complete file; the baseline pipelines use values.yaml).
+# <+...> expressions are resolved by Harness at deploy time.
+name: <+pipeline.variables.app_name>                 # golden-demo-service
+namespace: <+infra.namespace>                        # golden-staging | golden-us-east-prod | golden-eu-west-prod
+
+# Replica count comes from the ENVIRONMENT (staging=1, prod=3), so one service serves every stage
+replicas: <+env.variables.replicas>
+
+image: <+artifacts.primary.image>
+appVersion: <+pipeline.variables.release_version>
+
+# Browser hostname = infrastructure name, e.g. golden-us-east-prod.nandakumar.com
+host: <+infra.name>.nandakumar.com
+
+delegateScope: <+pipeline.variables.delegate_scope>
+delegateName: <+pipeline.variables.delegate_name>
+harnessOrg: <+org.identifier>
+harnessProject: <+project.identifier>
+pipeline: <+pipeline.identifier>
+executionId: <+pipeline.executionId>
+buildNumber: <+pipeline.sequenceId>
+
+# Failure injection (runtime inputs). A faulty canary is caught by the verification gate.
+chaosErrorRate: "<+pipeline.variables.chaos_error_rate>"
+chaosLatencyMs: "<+pipeline.variables.chaos_latency_ms>"
+
+servicePort: 80
+containerPort: 8080

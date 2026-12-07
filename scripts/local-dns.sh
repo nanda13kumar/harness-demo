@@ -22,7 +22,7 @@ HOSTS_FILE="/etc/hosts"
 MARK_BEGIN="# >>> harness-demo (scripts/local-dns.sh) >>>"
 MARK_END="# <<< harness-demo <<<"
 # One name per demo app; must match each pipeline's app_host variable
-HOSTNAMES=(account-app.nandakumar.com project-app.nandakumar.com)
+HOSTNAMES=(account-app.nandakumar.com project-app.nandakumar.com golden-staging.nandakumar.com golden-us-east-prod.nandakumar.com golden-eu-west-prod.nandakumar.com)
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 usage() { echo "Usage: $0 <add|remove|check>"; exit 1; }
@@ -30,6 +30,11 @@ usage() { echo "Usage: $0 <add|remove|check>"; exit 1; }
 has_block() { grep -qF "${MARK_BEGIN}" "${HOSTS_FILE}"; }
 
 add_hosts() {
+  # An older block with a different name list is replaced, so new hostnames can be added later
+  if has_block && ! grep -qxF "127.0.0.1 ${HOSTNAMES[*]}" "${HOSTS_FILE}"; then
+    log INFO "Updating the harness-demo block in ${HOSTS_FILE}"
+    remove_hosts
+  fi
   if has_block; then
     log INFO "Entries already present in ${HOSTS_FILE}"
   else

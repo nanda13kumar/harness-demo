@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # demo-env.sh - prepare or tear down a demo app namespace on the minikube cluster.
 #
-# Usage: ./scripts/demo-env.sh <create|delete|status> <account|project>
+# Usage: ./scripts/demo-env.sh <create|delete|status> <account|project|golden>
 #   profile account : namespace account-delegate-demo, deployed by the existing
 #                     account-level delegate "harness-delegate" (ns harness, SA default)
+#   profile golden  : namespaces golden-staging, golden-us-east-prod, golden-eu-west-prod for the
+#                     account-golden-pipeline (also deployed by the account-level delegate)
 #   profile project : namespace project-delegate-demo, deployed by the project-level
 #                     delegate "harness-demo-project-delegate" (ns harness-delegate-project)
 #
@@ -32,7 +34,7 @@ PROTECTED_NAMESPACES="default kube-system kube-public kube-node-lease harness ha
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 
 usage() {
-  echo "Usage: $0 <create|delete|status> <account|project>"
+  echo "Usage: $0 <create|delete|status> <account|project|golden>"
   exit 1
 }
 
@@ -41,20 +43,32 @@ usage() {
 load_profile() {
   case "$1" in
     account)
-      NAMESPACE="account-delegate-demo"
+      NAMESPACES=(account-delegate-demo)
       DELEGATE_NAMESPACE="harness"
       DELEGATE_SA="default"                      # as installed by the Harness-generated manifest
       DELEGATE_SELECTOR="harness.io/name=harness-delegate"
       ;;
     project)
-      NAMESPACE="project-delegate-demo"
+      NAMESPACES=(project-delegate-demo)
       DELEGATE_NAMESPACE="harness-delegate-project"
       DELEGATE_SA="harness-demo-project-delegate"
       DELEGATE_SELECTOR="harness.io/name=harness-demo-project-delegate"
       ;;
+    golden)
+      # one namespace per stage / "region" of the golden pipeline (names = infrastructure names)
+      NAMESPACES=(golden-staging golden-us-east-prod golden-eu-west-prod)
+      DELEGATE_NAMESPACE="harness"
+      DELEGATE_SA="default"
+      DELEGATE_SELECTOR="harness.io/name=harness-delegate"
+      ;;
     *) usage ;;
   esac
   DELEGATE_USER="system:serviceaccount:${DELEGATE_NAMESPACE}:${DELEGATE_SA}"
+}
+
+# Select one namespace of the profile; the grant name is per namespace
+use_namespace() {
+  NAMESPACE="$1"
   NS_READER="harness-delegate-ns-reader-${NAMESPACE}"   # cluster-scoped grant, one per namespace
 }
 
@@ -270,12 +284,16 @@ main() {
   require kubectl
   check_cluster
 
-  case "$1" in
-    create) create_env ;;
-    delete) delete_env ;;
-    status) status_env ;;
-    *)      usage ;;
-  esac
+  local ns
+  for ns in "${NAMESPACES[@]}"; do
+    use_namespace "${ns}"
+    case "$1" in
+      create) create_env ;;
+      delete) delete_env ;;
+      status) status_env ;;
+      *)      usage ;;
+    esac
+  done
 }
 
 main "$@"

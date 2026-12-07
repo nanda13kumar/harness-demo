@@ -52,6 +52,11 @@ spec:
               value: "{{.Values.executionId}}"
             - name: BUILD_NUMBER
               value: "{{.Values.buildNumber}}"
+            # Fault injection for resilience demos; "0" = off (see app ChaosFilter)
+            - name: CHAOS_ERROR_RATE
+              value: "{{.Values.chaosErrorRate}}"
+            - name: CHAOS_LATENCY_MS
+              value: "{{.Values.chaosLatencyMs}}"
           resources:
             requests:
               cpu: 100m

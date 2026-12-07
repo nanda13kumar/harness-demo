@@ -1,0 +1,15 @@
+# LIVE: golden-staging. Deploys through the account-level delegate (selector: harness-delegate).
+# REFERENCE equivalent: a separate cluster connector + regional delegate (delegate-us-east / delegate-eu-west).
+infrastructureDefinition:
+  name: golden-staging
+  identifier: golden_staging
+  orgIdentifier: default
+  projectIdentifier: default_project
+  environmentRef: staging
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: account.minikube_account_delegate
+    namespace: golden-staging              # created by: scripts/demo-env.sh create golden
+    releaseName: release-<+INFRA_KEY_SHORT_ID>
+  allowSimultaneousDeployments: false

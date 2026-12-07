@@ -1,0 +1,12 @@
+# LIVE: staging environment (non-production). Replica count is an environment variable.
+environment:
+  name: staging
+  identifier: staging
+  type: PreProduction
+  orgIdentifier: default
+  projectIdentifier: default_project
+  tags: {}
+  variables:
+    - name: replicas
+      type: String
+      value: "1"

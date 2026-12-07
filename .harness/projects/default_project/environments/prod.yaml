@@ -1,0 +1,13 @@
+# LIVE: production environment (type Production: RBAC and policies can target it). Two infrastructure
+# definitions stand in for two clusters (us-east / eu-west); both are namespaces on the local minikube.
+environment:
+  name: prod
+  identifier: prod
+  type: Production
+  orgIdentifier: default
+  projectIdentifier: default_project
+  tags: {}
+  variables:
+    - name: replicas
+      type: String
+      value: "3"        # 3 stable + 1 canary pod = ~25% of traffic on the canary

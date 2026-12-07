@@ -21,5 +21,9 @@ pipeline: <+pipeline.identifier>
 executionId: <+pipeline.executionId>
 buildNumber: <+pipeline.sequenceId>
 
+# Fault injection is off unless a pipeline overlay (values-golden.yaml) turns it on
+chaosErrorRate: "0"
+chaosLatencyMs: "0"
+
 servicePort: 80
 containerPort: 8080
