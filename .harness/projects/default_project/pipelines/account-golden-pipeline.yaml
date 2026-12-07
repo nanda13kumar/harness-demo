@@ -7,9 +7,11 @@
 #
 # What is LIVE vs REFERENCE (this account: one minikube cluster, free plan, no CV/SRM license):
 #   - LIVE here:      matrix, cache + test intelligence, STO/Trivy gate, staging + approval, canary x2 regions
-#                     (two namespaces), custom verification gate, auto-rollback, OPA policies (golden/policies).
-#   - REFERENCE only: real two-cluster prod, Kubernetes build pods, OIDC/IRSA, Verify with Prometheus,
-#                     custom Harness roles. See golden/reference/ and golden/README.md.
+#                     (two namespaces), custom verification gate, auto-rollback, OPA policies enforced by an
+#                     in-pipeline gate (real OPA, same Rego).
+#   - REFERENCE only: Harness-platform policy sets (403: paid license), real two-cluster prod, Kubernetes
+#                     build pods, OIDC/IRSA, Verify with Prometheus, custom Harness roles.
+#                     See golden/reference/ and golden/README.md.
 pipeline:
   name: account-golden-pipeline
   identifier: account_golden_pipeline
@@ -90,6 +92,22 @@ pipeline:
             enabled: true
           execution:
             steps:
+              # Governance gate FIRST, before any compute is spent: real OPA, same .rego files as golden/policies.
+              # LIVE stand-in for Harness Policy as Code (needs a paid license; see golden/README.md).
+              # Failure Mode 1: run with release_version=latest, or from a branch that removes the scan.
+              - step:
+                  name: OPA Governance Gate
+                  identifier: OPA_Governance_Gate
+                  template:
+                    templateRef: account.opa_governance_gate
+                    versionLabel: v1
+                    templateInputs:
+                      type: Run
+                      spec:
+                        envVariables:
+                          PIPELINE_FILE: .harness/projects/default_project/pipelines/account-golden-pipeline.yaml
+                          POLICY_DIR: golden/policies
+                          RELEASE_VERSION: <+pipeline.variables.release_version>
               # Test Intelligence: runs only the tests impacted by the change (first run runs all of them)
               - step:
                   type: RunTests
