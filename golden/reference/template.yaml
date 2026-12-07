@@ -1,0 +1,166 @@
+# REFERENCE (not executed): account/org-level LOCKED pipeline template.
+# Platform engineers own this template. Developers consume it and can only change the <+input> values:
+#   image_tag and environment. They CANNOT remove, edit or skip the STO security scan or Continuous Verification,
+# because those steps are fixed values inside the template (no <+input>), and developers have no edit
+# permission on the template (see platform-rbac.md: Developer role has Template "Access" only).
+#
+# A service team's pipeline is then only:
+#   pipeline:
+#     name: payment-service
+#     identifier: payment_service
+#     template:
+#       templateRef: account.golden_service_pipeline
+#       versionLabel: v1
+#       templateInputs:
+#         variables:
+#           - name: image_tag
+#             type: String
+#             value: 1.4.2
+#           - name: environment
+#             type: String
+#             value: staging
+template:
+  name: Golden Service Pipeline
+  identifier: golden_service_pipeline
+  versionLabel: v1
+  type: Pipeline
+  tags:
+    owner: platform-engineering
+  spec:
+    variables:
+      # The ONLY knobs exposed to developers
+      - name: image_tag
+        type: String
+        required: true
+        value: <+input>
+      - name: environment
+        type: String
+        required: true
+        value: <+input>.allowedValues(staging,prod)
+    stages:
+      - stage:
+          name: Build and Scan
+          identifier: Build
+          type: CI
+          spec:
+            cloneCodebase: true
+            infrastructure:
+              type: KubernetesDirect
+              spec:
+                connectorRef: <YOUR_K8S_BUILD_CLUSTER_CONNECTOR_REF>
+                namespace: harness-builds
+                serviceAccountName: harness-build-sa
+                os: Linux
+            caching:
+              enabled: true
+            execution:
+              steps:
+                - step:
+                    type: RunTests
+                    name: Test Intelligence
+                    identifier: test_intelligence
+                    spec:
+                      connectorRef: <YOUR_REGISTRY_CONNECTOR_REF>
+                      image: maven:3.9-eclipse-temurin-21
+                      language: Java
+                      buildTool: Maven
+                      args: test
+                      packages: <YOUR_JAVA_PACKAGES>
+                      runOnlySelectedTests: true
+                # LOCKED: fixed values, no <+input>, no `when`. Developers cannot weaken the threshold or skip it.
+                - step:
+                    type: AquaTrivy
+                    name: Security Scan
+                    identifier: security_scan
+                    spec:
+                      mode: orchestration
+                      config: default
+                      target:
+                        type: repository
+                        detection: auto
+                      advanced:
+                        fail_on_severity: critical
+                      privileged: true
+                - step:
+                    type: BuildAndPushECR
+                    name: Build and Push Image
+                    identifier: build_push
+                    spec:
+                      connectorRef: <YOUR_AWS_IRSA_CONNECTOR_REF>
+                      region: us-east-1
+                      account: <YOUR_AWS_ACCOUNT_ID>
+                      imageName: <YOUR_IMAGE_NAME>
+                      tags:
+                        - <+pipeline.variables.image_tag>
+      - stage:
+          name: Deploy
+          identifier: Deploy
+          type: Deployment
+          spec:
+            deploymentType: Kubernetes
+            service:
+              serviceRef: <YOUR_SERVICE_REF>
+            environment:
+              environmentRef: <+pipeline.variables.environment>
+              deployToAll: true
+            execution:
+              steps:
+                - step:
+                    type: K8sCanaryDeploy
+                    name: Canary 20 Percent
+                    identifier: canary_20
+                    timeout: 10m
+                    spec:
+                      skipDryRun: false
+                      instanceSelection:
+                        type: Percentage
+                        spec:
+                          percentage: 20
+                # LOCKED: Continuous Verification cannot be removed or relaxed by service teams
+                - step:
+                    type: Verify
+                    name: Verify Canary
+                    identifier: verify_canary
+                    timeout: 30m
+                    spec:
+                      type: Canary
+                      monitoredService:
+                        type: Default
+                        spec: {}
+                      spec:
+                        sensitivity: HIGH
+                        duration: 10m
+                        deploymentTag: <+serviceConfig.artifacts.primary.tag>
+                    failureStrategies:
+                      - onFailure:
+                          errors:
+                            - Verification
+                          action:
+                            type: StageRollback
+                - step:
+                    type: K8sCanaryDelete
+                    name: Remove Canary
+                    identifier: canary_delete
+                    spec: {}
+                - step:
+                    type: K8sRollingDeploy
+                    name: Rolling 100 Percent
+                    identifier: rolling
+                    spec:
+                      skipDryRun: false
+              rollbackSteps:
+                - step:
+                    type: K8sCanaryDelete
+                    name: Canary Delete
+                    identifier: rollback_canary_delete
+                    spec: {}
+                - step:
+                    type: K8sRollingRollback
+                    name: Rolling Rollback
+                    identifier: rollback
+                    spec: {}
+          failureStrategies:
+            - onFailure:
+                errors: [AllErrors]
+                action:
+                  type: StageRollback

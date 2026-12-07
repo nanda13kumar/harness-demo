@@ -1,0 +1,205 @@
+# REFERENCE / TO BUILD (nothing here has been created in Harness): deliverable 1 of the brief.
+# Multi-team concurrency tiers, the waiting queue, and user-scoped auto-abort.
+# See golden/PLAN.md section 3 for the reasoning, the limits of each mechanism, and what is native.
+#
+# Four mechanisms, in the order the brief asks for them:
+#   A. Tier pattern: ONE locked pipeline template, ONE instance per team/tier (recommended)
+#   B. The queue-slot gate that makes excess builds WAIT (custom, because there is no per-pipeline cap)
+#   C. The alternative the brief mentions: a Resource Constraint with dynamic keys (and why it falls short)
+#   D. Git trigger with native Auto-Abort, plus the custom per-user abort for the rule the trigger cannot express
+#   E. The CD safety guardrail
+# Placeholders: <YOUR_ORG_ID>, <YOUR_PROJECT_ID>, <YOUR_GIT_CONNECTOR_REF>.
+
+# ======================================================================================================
+# A. TIER PATTERN. Platform engineers own template `golden_service_pipeline`. Each team gets a ~25-line
+# pipeline that only fixes its tier. Policy 4 (golden/policies/4_team_concurrency_caps.rego) rejects any
+# instance whose cap exceeds the tier ceiling, so the numbers cannot be edited upward by the team.
+# WHY an instance per team instead of one pipeline with a run-time "tier" input: anyone who can press Run
+# could choose "Dev" and take 15 slots. A fixed value inside a pipeline the team cannot edit cannot be flipped.
+# ======================================================================================================
+pipeline:
+  name: team-a-payment-service
+  identifier: team_a_payment_service
+  orgIdentifier: <YOUR_ORG_ID>
+  projectIdentifier: <YOUR_PROJECT_ID>
+  tags:
+    policy: golden          # governed by the policy set
+    team_tier: Dev          # Dev = priority team, up to 15 concurrent builds
+    team: team-a
+  template:
+    templateRef: account.golden_service_pipeline
+    versionLabel: v1
+    templateInputs:
+      variables:
+        - name: concurrency_cap
+          type: String
+          value: "15"       # Standard tier instance: "5". Capped by policy 4
+        - name: release_version
+          type: String
+          value: <+input>
+        - name: os_variant
+          type: String
+          value: <+input>
+---
+# Team B: identical file, tier Standard, cap 5. Ten teams = ten of these (or one per team project).
+pipeline:
+  name: team-b-payment-service
+  identifier: team_b_payment_service
+  orgIdentifier: <YOUR_ORG_ID>
+  projectIdentifier: <YOUR_PROJECT_ID>
+  tags:
+    policy: golden
+    team_tier: Standard     # every non-Dev team: up to 5 concurrent builds, whatever the team size
+    team: team-b
+  template:
+    templateRef: account.golden_service_pipeline
+    versionLabel: v1
+    templateInputs:
+      variables:
+        - name: concurrency_cap
+          type: String
+          value: "5"
+        - name: release_version
+          type: String
+          value: <+input>
+        - name: os_variant
+          type: String
+          value: <+input>
+---
+# ======================================================================================================
+# B. THE QUEUE-SLOT GATE (stage template `admission_stage`). A Custom stage runs on the delegate, so
+# builds WAITING for a slot cost no build VM. `Queue` is not valid in CI stages (checked on this account),
+# which is why the gate is a separate stage in front of CI.
+#
+# slot = sequenceId mod cap -> `cap` independent keys; each key admits one execution at a time and queues the rest
+# FIFO. 7 builds with cap 5: #1-#5 run in slots 1-5, #6 waits behind #1, #7 behind #2.
+# LIMITS: head-of-line blocking (a free slot cannot serve another slot's queue) and the lock lasts for the
+# whole pipeline with scope Pipeline. The production answer is per-project concurrency (see PLAN.md 3.1).
+# UNVERIFIED until the probe pipeline runs: the % expression, queue length, behavior when a holder is aborted.
+# ======================================================================================================
+stage:
+  name: Admission
+  identifier: Admission
+  type: Custom
+  spec:
+    execution:
+      steps:
+        - step:
+            name: Abort My Previous Builds        # section D, custom per-user abort (template abort_previous_builds)
+            identifier: Abort_My_Previous_Builds
+            template:
+              templateRef: account.abort_previous_builds
+              versionLabel: v1
+        - step:
+            type: Queue
+            name: Acquire Build Slot
+            identifier: Acquire_Build_Slot
+            timeout: 2h                            # how long a build may wait for its slot before giving up
+            spec:
+              # one key per slot, per pipeline: teams never queue behind each other
+              key: <+pipeline.identifier>-slot-<+<+pipeline.sequenceId> % <+pipeline.variables.concurrency_cap>>
+              scope: Pipeline                      # lock held until the pipeline finishes
+---
+# ======================================================================================================
+# C. ALTERNATIVE: stage-level Resource Constraint with a dynamic key, e.g. key = <+pipeline.tags.team_tier>.
+# NOT recommended, for three reasons verified in the Harness docs:
+#  1. Resource Constraints guard a SERVICE + INFRASTRUCTURE pair during deployments; they are not a general
+#     counting semaphore, and they do not apply to CI stages.
+#  2. The default key is account-wide, so an unrelated project can block yours.
+#  3. Capacity is not configurable per tier from YAML.
+# What it IS good for: stop two deployments of the same service from racing on one infrastructure
+# (environment infrastructure setting `allowSimultaneousDeployments: false`, already used in this repo).
+# ======================================================================================================
+infrastructureDefinition:
+  identifier: us_east_prod
+  allowSimultaneousDeployments: false   # native resource constraint: one deployment per service+infra at a time
+---
+# ======================================================================================================
+# D. GIT TRIGGER WITH AUTO-ABORT.
+# Layer 1 (native): `autoAbortPreviousExecutions: true` aborts earlier executions started by THIS trigger when a
+# new push/PR update arrives (same branch/PR). It is scoped by trigger, NOT by user, and
+# <+pipeline.triggeredBy.email> is null for webhook triggers, so the brief's "scoped strictly to the triggering
+# user" cannot be expressed here. Layer 2 (custom, step above) covers it using the commit author / run identity.
+# Keep `enabled: false` until test time: every push would start a run.
+# ======================================================================================================
+trigger:
+  name: team-a on push
+  identifier: team_a_on_push
+  enabled: false
+  orgIdentifier: <YOUR_ORG_ID>
+  projectIdentifier: <YOUR_PROJECT_ID>
+  pipelineIdentifier: team_a_payment_service
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Push
+        spec:
+          connectorRef: <YOUR_GIT_CONNECTOR_REF>
+          autoAbortPreviousExecutions: true     # native layer; location per the Harness trigger docs
+          payloadConditions:
+            - key: targetBranch
+              operator: NotEquals
+              value: main                        # build feature branches; main is released through the CD path
+          headerConditions: []
+          repoName: <YOUR_REPO_NAME>
+          actions: []
+  inputYaml: |
+    pipeline:
+      identifier: team_a_payment_service
+      properties:
+        ci:
+          codebase:
+            build:
+              type: branch
+              spec:
+                branch: <+trigger.branch>
+      variables:
+        - name: release_version
+          type: String
+          value: 1.0.0
+        - name: os_variant
+          type: String
+          value: ubuntu
+---
+# Pull-request variant (same setting). Event names are from the trigger UI; confirm when creating it.
+trigger:
+  name: team-a on pull request
+  identifier: team_a_on_pr
+  enabled: false
+  orgIdentifier: <YOUR_ORG_ID>
+  projectIdentifier: <YOUR_PROJECT_ID>
+  pipelineIdentifier: team_a_payment_service
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: PullRequest
+        spec:
+          connectorRef: <YOUR_GIT_CONNECTOR_REF>
+          autoAbortPreviousExecutions: true
+          payloadConditions:
+            - key: targetBranch
+              operator: Equals
+              value: main
+          headerConditions: []
+          repoName: <YOUR_REPO_NAME>
+          actions:
+            - Open
+            - Reopen
+            - Synchronize
+---
+# ======================================================================================================
+# E. CD SAFETY GUARDRAIL. Auto-abort must never kill a deployment in flight. Three independent protections:
+#  1. Native auto-abort acts on executions of ONE trigger; it is configured on the CI/PR trigger only.
+#     Production rollouts are started by a different path (approval promotion), not by that trigger.
+#  2. The custom abort step (template abort_previous_builds) only aborts an execution whose Staging and
+#     Production stages have NOT started or are not waiting for approval. Pseudocode of the check:
+#        eligible = execution.stage("Admission") or execution.stage("Build") is Running/Queued
+#                   AND NOT any(stage in [Deploy_to_Staging, Production_Canary] has status != NotStarted)
+#        abort only when eligible AND same actor AND older than the current run; abort nothing if actor is unknown
+#  3. Production deployments are protected in production by splitting CD into its own pipeline (see PLAN.md 3.3):
+#     the CI auto-abort then cannot even see a deployment execution.
+# ======================================================================================================

@@ -56,5 +56,7 @@ Manage organizations, projects, groups, roles, resource groups and role assignme
 
 ## Lessons learned
 
+- 2026-12-07: On the Free plan, resource groups may be unavailable and custom roles are unclear, so least privilege has to come from: built-in roles, a dedicated approver user group named in the approval step, and **project boundaries** (developers hold no role in a production project). Service accounts (API tokens) stand in for extra users in demos; they cannot log in to the UI.
+
 - 2026-12-01: For demos without real colleagues, Gmail plus addressing (`you+role@gmail.com`) gives distinct Harness users in one inbox. Those users need Username/Password login enabled, because Google SSO would sign them in as the base account. Trial plans may cap seats.
 - 2026-12-01: Never write the user's real email address into this repo. It's public. Use `<you>+...` placeholders.

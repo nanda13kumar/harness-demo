@@ -1,0 +1,266 @@
+# REFERENCE (not executed on this account): the full enterprise "Golden Pipeline" from the brief.
+# Target state: Kubernetes ephemeral build pods, OIDC/IRSA (no static secrets), matrix across modules,
+# Test + Cache Intelligence, STO gate, staging + Release_Managers approval, production canary on TWO real
+# clusters with Continuous Verification (Prometheus) and automatic rollback.
+#
+# The LIVE equivalent that runs on the local minikube is
+#   .harness/projects/default_project/pipelines/account-golden-pipeline.yaml
+# Everything marked <YOUR_...> must be replaced. Syntax: Harness YAML v0 (pipeline:/stages:/spec:/execution:/steps:),
+# the schema used by the Harness API today; it is what the brief's formatting rules describe.
+#
+# Requires: Harness CI + CD + STO + SRM(CV) licenses, Policy as Code (Enterprise/Essentials), two regional delegates.
+pipeline:
+  name: payment-service-golden-pipeline
+  identifier: payment_service_golden_pipeline
+  orgIdentifier: <YOUR_ORG_ID>
+  projectIdentifier: <YOUR_PROJECT_ID>
+  tags:
+    policy: golden            # OPA policy set (golden/policies) is attached at org level and covers this pipeline
+    service: payment-service
+  variables:
+    - name: image_tag
+      type: String
+      description: Immutable tag, semantic version or commit SHA. OPA rejects "latest".
+      required: true
+      value: <+input>
+    - name: environment
+      type: String
+      required: true
+      value: <+input>.allowedValues(staging,prod)
+  properties:
+    ci:
+      codebase:
+        connectorRef: <YOUR_GIT_CONNECTOR_REF>
+        repoName: payment-service
+        build: <+input>
+  stages:
+    # ======================================================================================= STAGE 1: CI
+    - stage:
+        name: Build Intelligence and Security
+        identifier: Build
+        type: CI
+        spec:
+          cloneCodebase: true
+          # WHY: ephemeral Kubernetes pods = no persistent build servers to patch, every build starts clean,
+          # capacity scales with the cluster autoscaler, and builds run inside YOUR network.
+          infrastructure:
+            type: KubernetesDirect
+            spec:
+              connectorRef: <YOUR_K8S_BUILD_CLUSTER_CONNECTOR_REF>
+              namespace: harness-builds
+              # The pod's service account carries the cloud identity (IRSA / Workload Identity): no keys in Harness.
+              serviceAccountName: harness-build-sa
+              automountServiceAccountToken: true
+              nodeSelector:
+                workload: ci-builds
+              os: Linux
+          # WHY: Cache Intelligence restores dependency caches (Maven/npm/...) across ephemeral pods
+          caching:
+            enabled: true
+          execution:
+            steps:
+              - step:
+                  type: RunTests          # Test Intelligence: run only tests impacted by the change
+                  name: Test Intelligence
+                  identifier: test_intelligence
+                  # WHY: matrix across modules = parallel test suites; maxConcurrency caps cluster load
+                  strategy:
+                    matrix:
+                      module: [auth, billing, ledger]
+                      maxConcurrency: 3
+                  spec:
+                    connectorRef: <YOUR_REGISTRY_CONNECTOR_REF>
+                    image: maven:3.9-eclipse-temurin-21
+                    language: Java
+                    buildTool: Maven
+                    args: -pl <+matrix.module> test
+                    packages: com.example.payments.<+matrix.module>
+                    runOnlySelectedTests: true
+                    reports:
+                      type: JUnit
+                      spec:
+                        paths: ["**/target/surefire-reports/*.xml"]
+              # WHY: a failure threshold turns the scan from a report into a gate. Non-bypassable (OPA policy 1).
+              - step:
+                  type: AquaTrivy
+                  name: Security Scan
+                  identifier: security_scan
+                  spec:
+                    mode: orchestration
+                    config: default
+                    target:
+                      type: repository
+                      detection: auto
+                    advanced:
+                      log:
+                        level: info
+                      fail_on_severity: critical
+                    privileged: true
+              # WHY OIDC/IRSA: the AWS connector uses the build pod's IRSA role, so there is NO static access key
+              # or password anywhere in Harness. Credentials are short-lived and scoped to this build only.
+              - step:
+                  type: BuildAndPushECR
+                  name: Build and Push Image
+                  identifier: build_push
+                  spec:
+                    connectorRef: <YOUR_AWS_IRSA_CONNECTOR_REF>     # connector type AWS, credential: IRSA
+                    region: us-east-1
+                    account: <YOUR_AWS_ACCOUNT_ID>
+                    imageName: payment-service
+                    tags:
+                      - <+pipeline.variables.image_tag>              # immutable: semver or SHA (OPA policy 2)
+    # ======================================================================================= STAGE 2: STAGING
+    - stage:
+        name: Deploy to Staging
+        identifier: Deploy_to_Staging
+        type: Deployment
+        spec:
+          deploymentType: Kubernetes
+          service:
+            serviceRef: payment_service
+          environment:
+            environmentRef: staging
+            deployToAll: false
+            infrastructureDefinitions:
+              - identifier: staging_cluster
+          execution:
+            steps:
+              - step:
+                  type: K8sRollingDeploy
+                  name: Rolling Deployment
+                  identifier: rolling_staging
+                  timeout: 10m
+                  spec:
+                    skipDryRun: false
+              # WHY: the independent human sign-off for production. Only members of Release_Managers may approve,
+              # and the person who started the run may not (separation of duties). Deployment FREEZE windows
+              # (configured at account/org/project scope) are evaluated by Harness when the run starts and
+              # block it entirely; only a user holding the freeze-override permission can proceed.
+              - step:
+                  type: HarnessApproval
+                  name: Release Managers Approval
+                  identifier: release_managers_approval
+                  timeout: 1h
+                  spec:
+                    approvalMessage: Promote <+pipeline.variables.image_tag> to production?
+                    includePipelineExecutionHistory: true
+                    approvers:
+                      userGroups:
+                        - org.Release_Managers
+                      minimumCount: 1
+                      disallowPipelineExecutor: true
+            rollbackSteps:
+              - step:
+                  type: K8sRollingRollback
+                  name: Rolling Rollback
+                  identifier: rollback_staging
+                  timeout: 10m
+                  spec: {}
+        failureStrategies:
+          - onFailure:
+              errors: [AllErrors]
+              action:
+                type: StageRollback
+    # ======================================================================================= STAGE 3: PRODUCTION
+    - stage:
+        name: Production Multi-Cluster Canary
+        identifier: Production_Canary
+        type: Deployment
+        # WHY: one matrix = both regions deploy at the same time, each through ITS OWN outbound-only delegate
+        # (delegate-us-east inside the us-east cluster, delegate-eu-west inside eu-west). A regional outage or
+        # compromise cannot reach the other region.
+        strategy:
+          matrix:
+            region:
+              - us_east_prod
+              - eu_west_prod
+            maxConcurrency: 2
+        spec:
+          deploymentType: Kubernetes
+          service:
+            serviceRef: payment_service
+          environment:
+            environmentRef: prod
+            deployToAll: false
+            infrastructureDefinitions:
+              - identifier: <+matrix.region>                          # infra defs: us_east_prod, eu_west_prod
+          execution:
+            steps:
+              # 20% of replicas get the new version first
+              - step:
+                  type: K8sCanaryDeploy
+                  name: Canary 20 Percent
+                  identifier: canary_20
+                  timeout: 10m
+                  spec:
+                    skipDryRun: false
+                    instanceSelection:
+                      type: Percentage
+                      spec:
+                        percentage: 20
+                    # Per-region delegate: the infra definition's connector is the regional cluster, and the
+                    # selector pins execution to that region's delegate.
+                    delegateSelectors:
+                      - delegate-<+matrix.region>                       # delegate-us_east_prod -> map to delegate-us-east
+              # WHY Continuous Verification: ML compares error rate and latency of the canary against the baseline
+              # from Prometheus/Datadog. No human watching dashboards; a regression fails the step.
+              - step:
+                  type: Verify
+                  name: Verify Canary
+                  identifier: verify_canary
+                  timeout: 30m
+                  spec:
+                    type: Canary
+                    monitoredService:
+                      type: Default                                      # monitored service "payment-service_prod"
+                      spec: {}                                           # health sources: see monitored-service notes below
+                    spec:
+                      sensitivity: HIGH
+                      duration: 10m
+                      deploymentTag: <+serviceConfig.artifacts.primary.tag>
+                  # WHY: verification failure is its own failure type with its own strategy: roll back automatically.
+                  failureStrategies:
+                    - onFailure:
+                        errors:
+                          - Verification
+                        action:
+                          type: StageRollback
+              - step:
+                  type: K8sCanaryDelete
+                  name: Remove Canary
+                  identifier: canary_delete
+                  timeout: 10m
+                  spec: {}
+              - step:
+                  type: K8sRollingDeploy                                 # promote to 100%
+                  name: Rolling 100 Percent
+                  identifier: rolling_prod
+                  timeout: 10m
+                  spec:
+                    skipDryRun: false
+            rollbackSteps:
+              - step:
+                  type: K8sCanaryDelete
+                  name: Canary Delete
+                  identifier: rollback_canary_delete
+                  timeout: 10m
+                  spec: {}
+              - step:
+                  type: K8sRollingRollback
+                  name: Rolling Rollback
+                  identifier: rollback_prod
+                  timeout: 10m
+                  spec: {}
+        failureStrategies:
+          - onFailure:
+              errors: [AllErrors]
+              action:
+                type: StageRollback
+
+# --------------------------------------------------------------------------------------------------------
+# Monitored service for the Verify step (Harness SRM -> Monitored Services). Health sources, for example:
+#   Prometheus  error_rate : sum(rate(http_server_requests_seconds_count{app="payment-service",status=~"5.."}[1m]))
+#                            / sum(rate(http_server_requests_seconds_count{app="payment-service"}[1m]))
+#   Prometheus  latency_p95: histogram_quantile(0.95, sum(rate(http_server_requests_seconds_bucket{app="payment-service"}[1m])) by (le))
+# Datadog equivalents work the same way. Both metrics are tagged "Errors" / "Performance" so CV scores them.
+# --------------------------------------------------------------------------------------------------------

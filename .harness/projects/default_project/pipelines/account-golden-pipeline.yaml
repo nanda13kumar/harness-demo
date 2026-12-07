@@ -23,7 +23,9 @@ pipeline:
     # pipelines keep working. In a real rollout the policy set applies to every pipeline.
     policy: golden
     app: golden-demo-service
-  allowStageExecutions: true
+  # false on purpose: running a single stage (e.g. only Production) would skip the scan and the approval.
+  # OPA policy 1 denies governed pipelines that turn this on.
+  allowStageExecutions: false
   properties:
     ci:
       codebase:

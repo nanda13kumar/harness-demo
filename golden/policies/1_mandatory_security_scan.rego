@@ -79,3 +79,19 @@ deny[msg] {
 	not lower(object.get(s, ["spec", "advanced", "fail_on_severity"], "none")) in gating_severities
 	msg := sprintf("Security scan '%s' has no fail_on_severity threshold (critical/high/...).", [s.identifier])
 }
+
+# 5. the whole CI stage (and with it the scan) can be skipped by a stage-level run condition
+deny[msg] {
+	governed
+	st := ci_stages[_]
+	st.when.condition
+	msg := sprintf("CI stage '%s' has a run condition and can be skipped, which would bypass the security scan.", [st.identifier])
+}
+
+# 6. selective stage execution lets a user run only later stages (for example production) and skip the
+# scan and the approval entirely
+deny[msg] {
+	governed
+	input.pipeline.allowStageExecutions == true
+	msg := "allowStageExecutions must be false: running a single stage would skip the security scan and the approval gate."
+}

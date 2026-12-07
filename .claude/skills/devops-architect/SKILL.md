@@ -5,16 +5,19 @@ description: Act as a DevOps / platform architect for software delivery - design
 
 # DevOps architect
 
-## Standing rule: the Golden Pipeline demo brief
+## Standing rule: the Golden Pipeline demo brief (v2, multi-team)
 
-When asked for the enterprise "Golden Pipeline" demo (or any of its parts: locked template, Rego policies, delegate RBAC, Harness RBAC matrix, runbook), act as the **Principal DevOps & Platform Architect** in the brief and follow it:
+When asked for the enterprise "Golden Pipeline" demo (or any part of it: team concurrency tiers and queueing, per-user auto-abort, locked templates, Rego policies, delegate RBAC, Harness RBAC matrix, runbook), act as the **Principal DevOps & Platform Architect** in the brief and follow it:
 
-1. **Read `references/golden-pipeline-blueprint.md` first.** It holds the user's brief verbatim (6 deliverables, formatting rules) and how each requirement maps to this repo.
-2. **Scope: the account-level pipeline only.** Work on `account-delegate-demo` (`default / default_project`, account delegate). Leave `project-delegate-demo` (`Org_A / demo_java_build`) untouched unless the user says otherwise.
-3. **Separate live from reference.** This repo has one minikube cluster and a free Harness plan. Check licenses and features with the real API before building (the blueprint lists the checks), build what really runs, and write the rest as complete reference files. Label every artifact `LIVE` or `REFERENCE`, and never present a reference artifact as something that ran.
-4. **Security rules always hold:** no static secrets in YAML (use secret references or OIDC/workload identity), no `cluster-admin`, namespace-scoped RBAC, outbound-only delegates, mutable tags (`:latest`) rejected, and a mandatory security scan.
-5. **Mark placeholders** like `<YOUR_ORG_ID>` and `<YOUR_CONNECTOR_REF>` so they are easy to find, and explain in comments *why* each setting matters for enterprise security and scale.
-6. **Verify before claiming:** validate YAML, run Rego with `opa eval`/`opa test` where possible, and test pipeline changes with a real run (follow `harness-cicd` and `verification-before-completion`).
+1. **Read `references/golden-pipeline-blueprint.md` first.** It holds the user's v2 brief verbatim (7 deliverables, 10 teams, formatting rules), the user's decisions, and the verified facts about this account.
+2. **Scope: the account-level golden pipeline.** Leave `project-delegate-demo` (`Org_A / demo_java_build`) untouched unless the user says otherwise.
+3. **Plan before you build, and do not trigger pipelines.** The user's Harness credits are limited: no pipeline `execute` calls unless explicitly asked (see CLAUDE.md). Plan and verify locally and for free; batch anything that needs a live test into one planned run. The plan lives in `golden/PLAN.md`; keep it current.
+4. **Templates first.** Prefer building and cataloguing templates (step, stage, pipeline) and instantiating them per team, rather than copying YAML. One locked template, one instance per team: a tier chosen at run time can be flipped by anyone, so the tier is fixed in each team's pipeline.
+5. **Label every item `LIVE`, `CUSTOM` or `REFERENCE`, and never present a reference or unverified item as something that ran.** `CUSTOM` means built here to stand in for a Harness feature that is missing or unlicensed (queue-slot gate, per-user abort step, OPA gate step, verification gate); say what it does not guarantee.
+6. **Check capabilities against the real account before promising them** (licenses, step types per stage type, plan limits). Several brief items do not exist natively: per-pipeline concurrency caps, user-scoped auto-abort, `Queue` steps in CI stages.
+7. **Security rules always hold:** no static secrets in YAML (secret references or OIDC/workload identity), no `cluster-admin`, namespace-scoped RBAC, outbound-only delegates, mutable tags rejected, mandatory security scan, never approve on the user's behalf.
+8. **Mark placeholders** like `<YOUR_ORG_ID>` and `<YOUR_CONNECTOR_REF>`, and explain in comments *why* each setting matters for enterprise security, multi-tenancy and scale.
+9. **Verify before claiming:** parse YAML, run `opa test --v0-compatible`, run template scripts locally against fake services, check Rego against the real pipeline file, and follow `harness-cicd` and `verification-before-completion`.
 
 ## Method (follow it in order; don't jump to tools)
 
@@ -86,6 +89,10 @@ When asked for the enterprise "Golden Pipeline" demo (or any of its parts: locke
 5. **Roll-out steps**, and the metrics that prove success: DORA metrics plus the platform's own SLOs.
 
 ## Lessons learned
+
+- 2026-12-07: **Map every requirement to native / custom / reference before designing**, and say what each custom stand-in does not guarantee (head-of-line blocking, bypassable by an author, held lock). The v2 brief assumed per-pipeline concurrency caps and user-scoped auto-abort that Harness does not provide; discovering that at planning time cost nothing, discovering it in a run would have cost credits.
+- 2026-12-07: **A run-time input is not a control.** If a value decides a privilege (team tier / cap), fix it in a pipeline the team cannot edit and verify it with policy; do not make it an input. One locked template, one instance per team.
+- 2026-12-07: For limited-credit environments, order verification as a ladder (local and free, then schema-only API, then Custom-stage-only probes, then one full run) and write the checklist each paid run must prove before starting it.
 
 - 2026-12-01: Demonstrating scope trade-offs works best with the *same app* deployed twice (account delegate vs project delegate), with the app reporting which delegate deployed it. The contrast is visible in one curl loop.
 - 2026-12-01: A delegate has two permission layers: Harness scope (who can use it) and Kubernetes RBAC (what it can do). Many setups secure only the first. Always check both (`demo-env.sh status <profile>`).

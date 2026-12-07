@@ -76,6 +76,7 @@ Outside Harness (for example `docker run`), the delegate fields are `none` and t
 | [`docs/SETUP.md`](docs/SETUP.md) | One-time Harness setup for both pipelines |
 | [`docs/DEMO.md`](docs/DEMO.md) | Demo script |
 | [`docs/RBAC.md`](docs/RBAC.md) | Least-privilege users, groups and roles: phase 2, once licensed |
+| [`golden/`](golden/README.md) | Golden Pipeline v2 plan (multi-team tiers, queueing, auto-abort), Rego policies, reference artifacts. Plan only; see `golden/PLAN.md` |
 | [`docs/LAB-NOTES.md`](docs/LAB-NOTES.md) | Lab write-up: decisions, issues, screenshot checklist |
 | [`.claude/skills/`](.claude/skills/) | Claude skills used and improved while building this |
 
