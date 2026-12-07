@@ -14,7 +14,7 @@ The story: **the same app, two delegate scopes.** It shows how a customer choose
    ```
    Keep the Mac awake for the whole session (`caffeinate -d` in a spare terminal): sleep/wake makes the delegates miss health checks and restart. Check `kubectl get pods -n harness -n harness-delegate-project` shows 0 recent restarts.
    In Harness, check that both delegates show **Connected**: Account Settings → Delegates, and Project demo-java-build → Project Settings → Delegates.
-2. Run both pipelines once (`ubuntu`, `v1`) and approve the project one. This warms the build and leaves healthy releases to roll back to.
+2. Run both pipelines once (`ubuntu`, `v1`) and approve the project one. **Be at the screen when the run reaches the approval stage (about 3 minutes in): Harness expires a waiting approval after 60 minutes** (two unattended runs expired this way). This warms the build and leaves healthy releases to roll back to.
 3. Open these tabs:
    - both pipelines
    - Account Settings → Delegates, and the project's Delegates page
