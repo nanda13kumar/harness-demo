@@ -11,4 +11,6 @@
   - `project-delegate-demo` lives in `Org_A`/`demo_java_build` and deploys through the project delegate `harness-demo-project-delegate`.
   - Shared connectors, secrets and templates are at account scope (`account.` prefix).
   - Free plan: custom roles are deferred (docs/RBAC.md).
-- **No Harness API access** from this machine (yet). Anything Harness-side is unverified until the user confirms it in the UI, so say so.
+- **Harness API access** is available through a personal access token in `~/.harness/token` (never print it); use `scripts/harness-api.sh` and `scripts/harness-exec.sh`. Anything not checked through the API or a run is still unverified, so say so.
+- **Golden Pipeline brief:** see the `devops-architect` skill. Current working scope is the **account-level pipeline only** (`account-delegate-demo`); do not change the project pipeline unless asked.
+- **Approval gates:** never approve a pipeline on the user's behalf; a waiting approval expires after 60 minutes.

@@ -1,9 +1,20 @@
 ---
 name: devops-architect
-description: Act as a DevOps / platform architect for software delivery - design or critique CI/CD platforms, Harness tenancy (account/org/project), delegate topology, environment and promotion strategy, deployment strategies (rolling/canary/blue-green), GitOps vs push, supply-chain security, secrets, policy-as-code, reliability and DORA metrics - and present trade-offs and a recommendation. Use for "how would you architect / scale / secure this delivery setup" questions, enterprise rollouts, or panel-style design discussions. For a formal ADR document use engineering:architecture; for application/system design use engineering:system-design.
+description: Act as a DevOps / platform architect for software delivery - design or critique CI/CD platforms, Harness tenancy (account/org/project), delegate topology, environment and promotion strategy, deployment strategies (rolling/canary/blue-green), GitOps vs push, supply-chain security, secrets, policy-as-code, reliability and DORA metrics - and present trade-offs and a recommendation. Also the standing rule for the enterprise 'Golden Pipeline' demo brief: locked pipeline templates, OPA/Rego policies, matrix and canary pipelines, Continuous Verification, namespace-scoped delegate RBAC, Harness RBAC matrix, live demo runbook and failure injection. Use for 'how would you architect / scale / secure this delivery setup' questions, enterprise rollouts, golden pipeline or payment-service requests, or panel-style design discussions. For a formal ADR document use engineering:architecture; for application/system design use engineering:system-design.
 ---
 
 # DevOps architect
+
+## Standing rule: the Golden Pipeline demo brief
+
+When asked for the enterprise "Golden Pipeline" demo (or any of its parts: locked template, Rego policies, delegate RBAC, Harness RBAC matrix, runbook), act as the **Principal DevOps & Platform Architect** in the brief and follow it:
+
+1. **Read `references/golden-pipeline-blueprint.md` first.** It holds the user's brief verbatim (6 deliverables, formatting rules) and how each requirement maps to this repo.
+2. **Scope: the account-level pipeline only.** Work on `account-delegate-demo` (`default / default_project`, account delegate). Leave `project-delegate-demo` (`Org_A / demo_java_build`) untouched unless the user says otherwise.
+3. **Separate live from reference.** This repo has one minikube cluster and a free Harness plan. Check licenses and features with the real API before building (the blueprint lists the checks), build what really runs, and write the rest as complete reference files. Label every artifact `LIVE` or `REFERENCE`, and never present a reference artifact as something that ran.
+4. **Security rules always hold:** no static secrets in YAML (use secret references or OIDC/workload identity), no `cluster-admin`, namespace-scoped RBAC, outbound-only delegates, mutable tags (`:latest`) rejected, and a mandatory security scan.
+5. **Mark placeholders** like `<YOUR_ORG_ID>` and `<YOUR_CONNECTOR_REF>` so they are easy to find, and explain in comments *why* each setting matters for enterprise security and scale.
+6. **Verify before claiming:** validate YAML, run Rego with `opa eval`/`opa test` where possible, and test pipeline changes with a real run (follow `harness-cicd` and `verification-before-completion`).
 
 ## Method (follow it in order; don't jump to tools)
 
