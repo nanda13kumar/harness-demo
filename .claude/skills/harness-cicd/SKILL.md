@@ -126,3 +126,6 @@ The Git import's error only says "could not be parsed" for a bad step. Re-submit
 - 2026-12-01: An empty *Project Settings → Delegates* page doesn't mean "no delegate". Account- and org-level delegates appear only at their own scope.
 - 2026-12-01: On the free plan, put shared connectors, secrets and templates at **account** scope so pipelines in different orgs can reuse them. Custom roles and resource groups (docs/RBAC.md) wait for a paid tier.
 - 2026-12-01: Restructuring the YAML: generate the per-pipeline files from one Python definition, then verify the stage order and reference counts with the ruby and grep checks. That caught nothing wrong, but it makes drift impossible to miss.
+
+- 2026-12-07: On the Free CI plan (checked: edition FREE), docs say Kubernetes build infrastructure needs a paid plan; the self-hosted option is the local Docker runner (`runtime: Docker`, `scripts/local-runner.sh`). Not yet proven with a run.
+- 2026-12-07: Rate cards: Free plan 1,000 HSU/month; 60 per repo built, 1 per deployment event, 1 per STO scan; builds on own infrastructure carry no compute charge. `kubectl set env` for RUNNER_URL rolls the delegate (old pod stays until the new one is Ready, about 4 min).

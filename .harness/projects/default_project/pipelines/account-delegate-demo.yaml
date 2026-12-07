@@ -1,6 +1,6 @@
 # account-delegate-demo: Deploys through the ACCOUNT-level delegate (shared by every org/project).
 # Flow: Build -> Deploy
-# CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
+# CI (local Docker runner on the Mac): unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
 # CD: rolling deploy to minikube namespace "account-delegate-demo" via delegate "harness-delegate",
 #     HTTP smoke test, automatic rollback on failure.
 # GET / on the deployed app reports delegate scope/name and this pipeline run.
@@ -68,11 +68,13 @@ pipeline:
         type: CI
         spec:
           cloneCodebase: true
+          # Local runner on the Mac (start it first: scripts/local-runner.sh start). Steps with an image run
+          # in containers; steps without one run directly on the Mac, using its Docker and shell.
           platform:
-            os: Linux
-            arch: Amd64
+            os: MacOS
+            arch: Arm64
           runtime:
-            type: Cloud            # Harness Cloud build infrastructure
+            type: Docker
             spec: {}
           execution:
             steps:
