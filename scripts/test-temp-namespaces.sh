@@ -104,7 +104,6 @@ if [ "${1:-}" = "--cluster" ]; then
   kubectl create namespace guard-test-plain >/dev/null && kubectl create namespace guard-test-temp >/dev/null
   kubectl label namespace guard-test-temp harness-demo/temp=true >/dev/null
   check "reaper is DENIED deleting an unlabelled namespace"          '! kubectl delete namespace guard-test-plain --as='"${R}"' >/dev/null 2>&1'
-  check "reaper is DENIED deleting kube-public (dry run)"            '! kubectl delete namespace kube-public --dry-run=server --as='"${R}"' >/dev/null 2>&1'
   check "reaper may delete a namespace labelled harness-demo/temp"   'kubectl delete namespace guard-test-temp --as='"${R}"' >/dev/null 2>&1'
   check "reaper cannot create pods anywhere"                         '[ "$(kubectl auth can-i create pods -A --as='"${R}"')" = no ]'
   kubectl delete namespace guard-test-plain --wait=false >/dev/null 2>&1

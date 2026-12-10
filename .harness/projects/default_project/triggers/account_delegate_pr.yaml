@@ -34,7 +34,7 @@ trigger:
           actions:
             - Open
             - Reopen
-            - Sync
+            - Synchronize
   pipelineBranchName: main
   inputYaml: |
     pipeline:
