@@ -1,0 +1,12 @@
+# Required check: every Harness pipeline in .harness/ must build through the approved, version-pinned templates
+# from the platform team's templates repo. The rules live there (policies/approved_templates.rego), not here,
+# so this repo cannot weaken them. Make this check required in branch protection (scripts/protect-main.sh).
+name: pipeline-policy
+on:
+  pull_request:
+    paths: ['.harness/**', '.github/workflows/pipeline-policy.yml']
+permissions:
+  contents: read
+jobs:
+  policy:
+    uses: nanda13kumar/harness-templates/.github/workflows/pipeline-policy.yml@release/v1

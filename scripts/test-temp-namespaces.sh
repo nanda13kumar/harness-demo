@@ -9,7 +9,8 @@
 # The script under test is extracted from the Harness step template, so what is tested is what runs.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TEMPLATE="${ROOT}/.harness/account/templates/temp_namespace_prepare_v1.yaml"
+TEMPLATES_REPO="${TEMPLATES_REPO:-${ROOT}/../harness-templates}"   # sibling checkout of nanda13kumar/harness-templates
+TEMPLATE="${TEMPLATES_REPO}/templates/step/temp_namespace_prepare/v1.yaml"
 WORK="$(mktemp -d)"; trap 'rm -rf "${WORK}"' EXIT
 STATE="${WORK}/state"; mkdir -p "${STATE}" "${WORK}/bin"
 PASS=0; FAIL=0

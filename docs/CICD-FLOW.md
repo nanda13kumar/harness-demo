@@ -1,6 +1,6 @@
 # CI/CD flow: pull-request previews and main promotion
 
-Everything is built from **templates** (account level, in `.harness/account/templates/`); a pipeline file is only
+Everything is built from **templates** (account level, stored in the separate repo github.com/nanda13kumar/harness-templates and pinned to `release/v1`); a pipeline file is only
 the app-specific values. Nothing here has run in Harness yet: see "Status" at the end.
 
 ## The two flows
@@ -21,7 +21,7 @@ PUSH to main (a merged PR), files under app/ changed
 | `account-delegate-demo` | `.../pipelines/account-delegate-demo.yaml` | `main_promotion_pipeline` v1 |
 | `project-delegate-demo` (Org_A) | `.harness/projects/demo_java_build/pipelines/project-delegate-demo.yaml` | `main_promotion_pipeline` v1 |
 
-## Template catalog (account scope; publish with `scripts/harness-templates.sh push`)
+## Template catalog (account scope; registered with `harness-templates/scripts/harness-sync.sh register`; see that repo's README)
 
 | Level | Template | What it does |
 |---|---|---|

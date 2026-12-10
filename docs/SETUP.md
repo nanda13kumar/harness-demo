@@ -76,8 +76,8 @@ Click **Test** on each connector.
 
 | Template | YAML path |
 |---|---|
-| Multi-Arch Docker Build and Push (`v1`) | `.harness/account/templates/multiarch_docker_build_push_v1.yaml` |
-| HTTP Smoke Test (`v1`) | `.harness/account/templates/http_smoke_test_v1.yaml` |
+| Multi-Arch Docker Build and Push (`v1`) | github.com/nanda13kumar/harness-templates `templates/step/multiarch_docker_build_push/` |
+| HTTP Smoke Test (`v1`) | github.com/nanda13kumar/harness-templates `templates/step/http_smoke_test/` |
 
 ## 2. Pipeline 1: `account-delegate-demo` (org default / Default Project)
 
