@@ -43,13 +43,13 @@ usage() {
 load_profile() {
   case "$1" in
     account)
-      NAMESPACES=(account-delegate-demo)
+      NAMESPACES=(account-delegate-demo dev-account-delegate-demo)   # release + dev (temp preview namespaces are created by the pipeline)
       DELEGATE_NAMESPACE="harness"
       DELEGATE_SA="default"                      # as installed by the Harness-generated manifest
       DELEGATE_SELECTOR="harness.io/name=harness-delegate"
       ;;
     project)
-      NAMESPACES=(project-delegate-demo)
+      NAMESPACES=(project-delegate-demo dev-project-delegate-demo)
       DELEGATE_NAMESPACE="harness-delegate-project"
       DELEGATE_SA="harness-demo-project-delegate"
       DELEGATE_SELECTOR="harness.io/name=harness-demo-project-delegate"

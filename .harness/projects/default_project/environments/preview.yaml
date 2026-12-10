@@ -1,0 +1,9 @@
+# Temporary pull-request environments. Each PR gets its own namespace temp-<team>-<app>-pr<N>
+# (created by the temp_namespace_prepare step, max 3 per team, 7-day lifetime).
+environment:
+  name: preview
+  identifier: preview
+  type: PreProduction
+  orgIdentifier: default
+  projectIdentifier: default_project
+  tags: {}

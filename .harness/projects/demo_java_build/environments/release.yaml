@@ -1,0 +1,7 @@
+environment:
+  name: release
+  identifier: release
+  type: Production
+  orgIdentifier: Org_A
+  projectIdentifier: demo_java_build
+  tags: {}

@@ -1,0 +1,53 @@
+# GitHub webhook trigger for the MAIN pipeline: a push to main (that is, a merged pull request) that changed
+# files under app/. Starts CI -> deploy to dev -> approval -> deploy to release.
+# enabled: false on purpose (each event spends HSUs); switch it on in the UI to test.
+# autoAbortPreviousExecutions is false on purpose: a newer merge must never abort a deployment that is
+# already running (or waiting for approval).
+trigger:
+  name: account-delegate-main
+  identifier: account_delegate_main
+  enabled: false
+  description: Push to main with changes under app/
+  tags: {}
+  orgIdentifier: default
+  projectIdentifier: default_project
+  pipelineIdentifier: account_delegate_demo
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: Push
+        spec:
+          connectorRef: account.Github
+          autoAbortPreviousExecutions: false
+          payloadConditions:
+            - key: targetBranch
+              operator: Equals
+              value: main
+            - key: changedFiles
+              operator: Contains
+              value: app/
+          headerConditions: []
+          repoName: nanda13kumar/harness-demo
+          actions: []
+  pipelineBranchName: main
+  inputYaml: |
+    pipeline:
+      identifier: account_delegate_demo
+      template:
+        templateInputs:
+          properties:
+            ci:
+              codebase:
+                build:
+                  type: branch
+                  spec:
+                    branch: main
+          variables:
+            - name: os_variant
+              type: String
+              value: ubuntu
+            - name: app_version
+              type: String
+              value: v1

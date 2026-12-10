@@ -1,0 +1,65 @@
+# account-delegate-pr-preview: the PULL-REQUEST pipeline for the account-delegate app. An instance of the
+# account-level pipeline template `pr_preview_pipeline` (see docs/CICD-FLOW.md):
+#
+#   PR opened / reopened / synchronized (app/**) -> Build and Scan -> Deploy Preview
+#                                                    (local runner)    temp-team-a-account-delegate-demo-pr<N>
+#
+# The result of the whole run is reported to the pull request; with branch protection (scripts/protect-main.sh)
+# the PR can merge only when tests, build, Trivy and the deployment all passed.
+pipeline:
+  name: account-delegate-pr-preview
+  identifier: account_delegate_pr_preview
+  projectIdentifier: default_project
+  orgIdentifier: default
+  tags:
+    app: account-delegate-demo
+    delegate-scope: account
+    team: team-a
+  template:
+    templateRef: account.pr_preview_pipeline
+    versionLabel: v1
+    templateInputs:
+      properties:
+        ci:
+          codebase:
+            build: <+input>
+      variables:
+        - name: app_name
+          type: String
+          value: account-delegate-demo
+        - name: team_name
+          type: String
+          value: team-a
+        - name: delegate_scope
+          type: String
+          value: account
+        - name: delegate_name
+          type: String
+          value: harness-delegate
+        - name: pr_number
+          type: String
+          value: <+input>
+        - name: os_variant
+          type: String
+          value: <+input>.default(ubuntu).allowedValues(ubuntu,centos)
+        - name: app_version
+          type: String
+          value: <+input>.default(pr)
+      stages:
+        - stage:
+            identifier: Deploy_Preview
+            template:
+              templateInputs:
+                type: Deployment
+                spec:
+                  service:
+                    serviceRef: account_delegate_demo
+                  environment:
+                    environmentRef: preview
+                    infrastructureDefinitions:
+                      - identifier: minikube_preview_account
+                        inputs:
+                          identifier: minikube_preview_account
+                          type: KubernetesDirect
+                          spec:
+                            namespace: <+pipeline.variables.preview_namespace>

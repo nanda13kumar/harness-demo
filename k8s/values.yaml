@@ -1,10 +1,11 @@
 # Values rendered by Harness into the manifests in this folder (Go templating).
 # <+...> expressions are resolved by Harness at deploy time. The same file serves
-# both pipelines; what differs comes from each pipeline's variables.
+# both pipelines; what differs comes from each pipeline's variables and from the deploy stage's variables
+# (app_host, replicas), which the deploy_k8s_stage template sets per environment.
 name: <+pipeline.variables.app_name>          # account-delegate-demo | project-delegate-demo
 namespace: <+infra.namespace>
-host: <+pipeline.variables.app_host>          # account-app.nandakumar.com | project-app.nandakumar.com
-replicas: 2
+host: <+stage.variables.app_host>             # per environment: dev-account-app / account-app / <temp-namespace>.localtest.me
+replicas: <+stage.variables.replicas>        # per environment: preview 1, dev 1, release 2 (laptop memory is limited)
 
 # Primary artifact from the Harness service (Docker Hub image + tag picked by the pipeline)
 image: <+artifacts.primary.image>

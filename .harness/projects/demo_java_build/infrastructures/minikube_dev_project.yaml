@@ -1,0 +1,13 @@
+infrastructureDefinition:
+  name: minikube_dev_project
+  identifier: minikube_dev_project
+  orgIdentifier: Org_A
+  projectIdentifier: demo_java_build
+  environmentRef: dev
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: minikube_project_delegate
+    namespace: dev-project-delegate-demo       # created by: scripts/demo-env.sh create project
+    releaseName: release-<+INFRA_KEY_SHORT_ID>
+  allowSimultaneousDeployments: false

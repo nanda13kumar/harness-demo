@@ -1,0 +1,60 @@
+# GitHub webhook trigger for the PULL-REQUEST pipeline: pull request opened, reopened or synchronized (new
+# commits pushed), only when files under app/ changed, only for PRs into main.
+# enabled: false on purpose - every event starts a run and spends HSUs. Enable it when you want to test:
+#   Harness UI -> pipeline account-delegate-pr-preview -> Triggers -> toggle on.
+# autoAbortPreviousExecutions: a new push to the SAME pull request aborts that PR's still-running build
+# (Harness matches on the trigger, and each PR is its own run chain).
+trigger:
+  name: account-delegate-pr
+  identifier: account_delegate_pr
+  enabled: false
+  description: PR opened / reopened / synchronized with changes under app/
+  tags: {}
+  orgIdentifier: default
+  projectIdentifier: default_project
+  pipelineIdentifier: account_delegate_pr_preview
+  source:
+    type: Webhook
+    spec:
+      type: Github
+      spec:
+        type: PullRequest
+        spec:
+          connectorRef: account.Github
+          autoAbortPreviousExecutions: true
+          payloadConditions:
+            - key: targetBranch
+              operator: Equals
+              value: main
+            - key: changedFiles
+              operator: Contains
+              value: app/
+          headerConditions: []
+          repoName: nanda13kumar/harness-demo
+          actions:
+            - Open
+            - Reopen
+            - Sync
+  pipelineBranchName: main
+  inputYaml: |
+    pipeline:
+      identifier: account_delegate_pr_preview
+      template:
+        templateInputs:
+          properties:
+            ci:
+              codebase:
+                build:
+                  type: PR
+                  spec:
+                    number: <+trigger.prNumber>
+          variables:
+            - name: pr_number
+              type: String
+              value: <+trigger.prNumber>
+            - name: os_variant
+              type: String
+              value: ubuntu
+            - name: app_version
+              type: String
+              value: pr

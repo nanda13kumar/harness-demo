@@ -1,10 +1,13 @@
-# project-delegate-demo: Deploys through the PROJECT-level delegate (usable only inside project demo_java_build).
-# Flow: Build -> Approval -> Deploy
-# CI: unit tests -> multi-arch (amd64+arm64) images for Ubuntu & CentOS -> Docker Hub
-# CD: rolling deploy to minikube namespace "project-delegate-demo" via delegate "harness-demo-project-delegate",
-#     HTTP smoke test, automatic rollback on failure.
-# GET / on the deployed app reports delegate scope/name and this pipeline run.
-# The last step prints the browser URL (http://<app_host>/) and the in-cluster Service URL.
+# project-delegate-demo: the MAIN-branch pipeline for the project-delegate app (project demo_java_build).
+# An instance of the account-level pipeline template `main_promotion_pipeline` (see docs/CICD-FLOW.md):
+#
+#   Build and Scan -> Deploy Dev -> Approve Release -> Deploy Release
+#   (local runner)    dev-project-    release          project-delegate-demo
+#                     delegate-demo   manager
+#
+# Deploys through the PROJECT-level delegate "harness-demo-project-delegate", whose Kubernetes rights are
+# limited to its own namespaces. That is why there is no PR preview pipeline here yet: creating a namespace per
+# pull request needs cluster-level rights (see docs/CICD-FLOW.md, "Project delegate").
 pipeline:
   name: project-delegate-demo
   identifier: project_delegate_demo
@@ -13,299 +16,62 @@ pipeline:
   tags:
     app: project-delegate-demo
     delegate-scope: project
-  # Lets you run only "Deploy to Minikube" (used for the rollback demo)
-  allowStageExecutions: true
-  properties:
-    ci:
-      codebase:
-        connectorRef: account.Github
-        repoName: nanda13kumar/harness-demo
-        build: <+input>
-  variables:
-    # Fixed per pipeline: identify this app and the delegate that deploys it
-    - name: app_name
-      type: String
-      description: Kubernetes app name and image-tag prefix
-      required: true
-      value: project-delegate-demo
-    - name: delegate_scope
-      type: String
-      description: Scope of the delegate behind the k8s connector (reported by GET /)
-      required: true
-      value: project
-    - name: delegate_name
-      type: String
-      description: Delegate selected by the k8s connector (reported by GET /)
-      required: true
-      value: harness-demo-project-delegate
-    - name: app_host
-      type: String
-      description: Browser hostname routed by the ingress (local DNS -> minikube tunnel)
-      required: true
-      value: project-app.nandakumar.com
-    # Chosen at run time
-    - name: os_variant
-      type: String
-      description: Which image variant to deploy (both are always built)
-      required: true
-      value: <+input>.default(ubuntu).allowedValues(ubuntu,centos)
-    - name: app_version
-      type: String
-      description: Value returned as "version" by GET / (bump it to show a rollout)
-      required: true
-      value: <+input>.default(v1)
-    - name: security_scan
-      type: String
-      description: Run Trivy image scans after the build (fails on CRITICAL findings); false = skip for faster runs
-      required: true
-      value: <+input>.default(true).allowedValues(true,false)
-  stages:
-    # ------------------------------------------------------------------ CI
-    - stage:
-        name: Build
-        identifier: Build
-        description: Test, then build and push multi-arch images to Docker Hub
-        type: CI
-        spec:
-          cloneCodebase: true
-          platform:
-            os: Linux
-            arch: Amd64
-          runtime:
-            type: Cloud            # Harness Cloud build infrastructure
-            spec: {}
-          execution:
-            steps:
-              - step:
-                  type: Run
-                  name: Unit Tests
-                  identifier: Unit_Tests
-                  spec:
-                    connectorRef: account.nanda13kumar_dockerhub
-                    image: maven:3.9.11-eclipse-temurin-21
-                    shell: Sh
-                    command: |
-                      cd app
-                      mvn -B test
-                    reports:
-                      type: JUnit          # results appear in the Tests tab
-                      spec:
-                        paths:
-                          - app/target/surefire-reports/*.xml
-              # One-time QEMU + builder + registry login, so the parallel builds below can't race each other
-              - step:
-                  name: Prepare Buildx
-                  identifier: Prepare_Buildx
-                  template:
-                    templateRef: account.buildx_prepare
-                    versionLabel: v1
-                    templateInputs:
-                      type: Run
-                      spec:
-                        envVariables:
-                          BUILDER: multiarch
-                          QEMU_ARCHS: arm64,amd64
-                          REGISTRY_USER: nanda13kumar
-                          REGISTRY_PASSWORD: <+secrets.getValue("account.harness_demo_account_dockerhub")>
-              # Both OS variants build in parallel with the same account-level step template (v2: registry layer cache)
-              - parallel:
-                  - step:
-                      name: Build and Push Ubuntu
-                      identifier: Build_and_Push_Ubuntu
-                      template:
-                        templateRef: account.multiarch_docker_build_push
-                        versionLabel: v2
-                        templateInputs:
-                          type: Run
-                          spec:
-                            envVariables:
-                              IMAGE: docker.io/nanda13kumar/demo-service
-                              TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
-                              TARGET: ubuntu
-                              PLATFORMS: linux/amd64,linux/arm64
-                              CONTEXT: app
-                              MVN_ARGS: "-DskipTests"
-                              BUILDER: multiarch
-                              CACHE_REF: docker.io/nanda13kumar/demo-service:buildcache
-                  - step:
-                      name: Build and Push CentOS
-                      identifier: Build_and_Push_CentOS
-                      template:
-                        templateRef: account.multiarch_docker_build_push
-                        versionLabel: v2
-                        templateInputs:
-                          type: Run
-                          spec:
-                            envVariables:
-                              IMAGE: docker.io/nanda13kumar/demo-service
-                              TAG: <+pipeline.variables.app_name>-<+pipeline.sequenceId>
-                              TARGET: centos
-                              PLATFORMS: linux/amd64,linux/arm64
-                              CONTEXT: app
-                              MVN_ARGS: "-DskipTests"
-                              BUILDER: multiarch
-                              CACHE_REF: docker.io/nanda13kumar/demo-service:buildcache
-              # Trivy image scans (built-in STO step) run in parallel too; set security_scan=false to skip them
-              - parallel:
-                  - step:
-                      type: AquaTrivy
-                      name: Trivy Scan Ubuntu
-                      identifier: Trivy_Scan_Ubuntu
-                      when:
-                        stageStatus: Success
-                        condition: <+pipeline.variables.security_scan> == "true"
-                      spec:
-                        mode: orchestration
-                        config: default
-                        target:
-                          type: container
-                          detection: manual
-                          name: nanda13kumar/demo-service
-                          variant: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-ubuntu
-                        advanced:
-                          log:
-                            level: info
-                          fail_on_severity: critical      # fail the build on CRITICAL findings
-                          args:
-                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
-                        privileged: true
-                        image:
-                          type: docker_v2
-                          name: nanda13kumar/demo-service
-                          tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-ubuntu
-                  - step:
-                      type: AquaTrivy
-                      name: Trivy Scan CentOS
-                      identifier: Trivy_Scan_CentOS
-                      when:
-                        stageStatus: Success
-                        condition: <+pipeline.variables.security_scan> == "true"
-                      spec:
-                        mode: orchestration
-                        config: default
-                        target:
-                          type: container
-                          detection: manual
-                          name: nanda13kumar/demo-service
-                          variant: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-centos
-                        advanced:
-                          log:
-                            level: info
-                          fail_on_severity: critical      # fail the build on CRITICAL findings
-                          args:
-                            cli: "--ignorefile /harness/.trivyignore"   # time-boxed exceptions, see .trivyignore
-                        privileged: true
-                        image:
-                          type: docker_v2
-                          name: nanda13kumar/demo-service
-                          tag: <+pipeline.variables.app_name>-<+pipeline.sequenceId>-centos
-    # ------------------------------------------------------------ Approval
-    - stage:
-        name: Approve Deployment
-        identifier: Approve_Deployment
-        description: Human sign-off before deploying
-        type: Approval
-        spec:
-          execution:
-            steps:
-              - step:
-                  type: HarnessApproval
-                  name: Approval
-                  identifier: Approval
-                  timeout: 1h        # Harness expires a waiting approval after 60 min regardless; approve promptly
-                  spec:
-                    approvalMessage: >-
-                      Deploy <+pipeline.variables.app_name> <+pipeline.variables.app_version>
-                      (<+pipeline.variables.os_variant>, build <+pipeline.sequenceId>) to dev?
-                    includePipelineExecutionHistory: true
-                    isAutoRejectEnabled: false
-                    approvers:
-                      # Built-in group of everyone in the project. Once real users exist
-                      # (docs/RBAC.md) switch to a tech-lead group and set
-                      # disallowPipelineExecutor: true (no approving your own run).
-                      userGroups:
-                        - _project_all_users
-                      minimumCount: 1
-                      disallowPipelineExecutor: false
-                    approverInputs: []
-    # ------------------------------------------------------------------ CD
-    - stage:
-        name: Deploy to Minikube
-        identifier: Deploy_to_Minikube
-        description: Rolling deploy via the project-level delegate harness-demo-project-delegate
-        type: Deployment
-        spec:
-          deploymentType: Kubernetes
-          service:
-            serviceRef: project_delegate_demo
-          environment:
-            environmentRef: dev
-            deployToAll: false
-            infrastructureDefinitions:
-              - identifier: minikube_project_delegate
-          execution:
-            steps:
-              - step:
-                  type: K8sRollingDeploy
-                  name: Rolling Deployment
-                  identifier: Rolling_Deployment
-                  timeout: 5m
-                  spec:
-                    skipDryRun: false
-                    pruningEnabled: false
-              - step:
-                  name: Smoke Test
-                  identifier: Smoke_Test
-                  template:
-                    templateRef: account.http_smoke_test
-                    versionLabel: v1
-                    templateInputs:
-                      type: ShellScript
-                      spec:
-                        environmentVariables:
-                          - name: URL
-                            type: String
-                            value: http://<+pipeline.variables.app_name>.<+infra.namespace>.svc.cluster.local/
-                          - name: EXPECTED
-                            type: String
-                            value: '"version":"<+pipeline.variables.app_version>"'
-                          - name: ATTEMPTS
-                            type: String
-                            value: "12"
-              # Verifies the hostname route through the ingress and prints the URLs to open
-              - step:
-                  name: Publish URLs
-                  identifier: Publish_URLs
-                  template:
-                    templateRef: account.publish_app_urls
-                    versionLabel: v1
-                    templateInputs:
-                      type: ShellScript
-                      spec:
-                        environmentVariables:
-                          - name: APP_HOST
-                            type: String
-                            value: <+pipeline.variables.app_host>
-                          - name: SERVICE_URL
-                            type: String
-                            value: http://<+pipeline.variables.app_name>.<+infra.namespace>.svc.cluster.local/
-                          - name: INGRESS_URL
-                            type: String
-                            value: http://ingress-nginx-controller.ingress-nginx.svc.cluster.local
-                          - name: ATTEMPTS
-                            type: String
-                            value: "12"
-            rollbackSteps:
-              - step:
-                  type: K8sRollingRollback
-                  name: Rolling Rollback
-                  identifier: Rolling_Rollback
-                  timeout: 10m
-                  spec:
-                    pruningEnabled: false
-        failureStrategies:
-          - onFailure:
-              errors:
-                - AllErrors
-              action:
-                type: StageRollback
+    team: team-b
+  template:
+    templateRef: account.main_promotion_pipeline
+    versionLabel: v1
+    templateInputs:
+      properties:
+        ci:
+          codebase:
+            build: <+input>
+      variables:
+        - name: app_name
+          type: String
+          value: project-delegate-demo
+        - name: team_name
+          type: String
+          value: team-b
+        - name: delegate_scope
+          type: String
+          value: project
+        - name: delegate_name
+          type: String
+          value: harness-demo-project-delegate
+        - name: dev_host
+          type: String
+          value: dev-project-app.nandakumar.com
+        - name: release_host
+          type: String
+          value: project-app.nandakumar.com
+        - name: os_variant
+          type: String
+          value: <+input>.default(ubuntu).allowedValues(ubuntu,centos)
+        - name: app_version
+          type: String
+          value: <+input>.default(v1)
+      stages:
+        - stage:
+            identifier: Deploy_Dev
+            template:
+              templateInputs:
+                type: Deployment
+                spec:
+                  service:
+                    serviceRef: project_delegate_demo
+                  environment:
+                    environmentRef: dev
+                    infrastructureDefinitions:
+                      - identifier: minikube_dev_project
+        - stage:
+            identifier: Deploy_Release
+            template:
+              templateInputs:
+                type: Deployment
+                spec:
+                  service:
+                    serviceRef: project_delegate_demo
+                  environment:
+                    environmentRef: release
+                    infrastructureDefinitions:
+                      - identifier: minikube_release_project

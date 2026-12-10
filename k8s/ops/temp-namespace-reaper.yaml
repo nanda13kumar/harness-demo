@@ -1,0 +1,106 @@
+# Deletes temporary PR-preview namespaces once they pass their 7-day lifetime.
+#
+# Why a CronJob and not a Harness scheduled pipeline: it costs no HSUs, keeps working if the delegate is
+# down, and needs no pipeline run just to tidy up.
+#
+# Least privilege, in two layers:
+#   1. RBAC: the reaper may only get/list/delete Namespace objects (RBAC cannot filter by name or label).
+#   2. Admission policy: a delete by the reaper is rejected unless the namespace carries the label
+#      harness-demo/temp=true. So a bug or a stolen token still cannot delete kube-system or a real app.
+# Apply once, as cluster admin:  kubectl apply -f k8s/ops/temp-namespace-reaper.yaml
+# Prove the guard rails:         scripts/test-temp-namespaces.sh
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: temp-ns-reaper
+  namespace: harness
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: temp-ns-reaper
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces"]
+    verbs: ["get", "list", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: temp-ns-reaper
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: temp-ns-reaper
+subjects:
+  - kind: ServiceAccount
+    name: temp-ns-reaper
+    namespace: harness
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: temp-namespace-delete-guard
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["DELETE"]
+        resources: ["namespaces"]
+  matchConditions:
+    - name: only-the-reaper
+      expression: "request.userInfo.username == 'system:serviceaccount:harness:temp-ns-reaper'"
+  validations:
+    - expression: "has(oldObject.metadata.labels) && 'harness-demo/temp' in oldObject.metadata.labels && oldObject.metadata.labels['harness-demo/temp'] == 'true'"
+      message: "temp-ns-reaper may only delete namespaces labelled harness-demo/temp=true"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: temp-namespace-delete-guard
+spec:
+  policyName: temp-namespace-delete-guard
+  validationActions: ["Deny"]
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: temp-ns-reaper
+  namespace: harness
+spec:
+  schedule: "17 * * * *"            # hourly; a namespace therefore lives at most 7 days + 1 hour
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: temp-ns-reaper
+          restartPolicy: Never
+          containers:
+            - name: reaper
+              image: alpine/k8s:1.34.1          # multi-arch (amd64 + arm64) image with kubectl
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
+              command: ["/bin/sh", "-c"]
+              args:
+                - |
+                  set -eu
+                  NOW=$(date +%s)
+                  # name + expiry (epoch seconds, written by the pipeline's temp_namespace_prepare step)
+                  kubectl get ns -l harness-demo/temp=true \
+                    -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.annotations.harness-demo/expires-epoch}{"\n"}{end}' |
+                  while read -r NS EXP; do
+                    [ -n "${NS}" ] || continue
+                    if [ -n "${EXP:-}" ] && [ "${EXP}" -le "${NOW}" ]; then
+                      echo "Deleting expired namespace ${NS} (expired at ${EXP}, now ${NOW})"
+                      kubectl delete ns "${NS}" --wait=false
+                    else
+                      echo "Keeping ${NS} (expires ${EXP:-never set})"
+                    fi
+                  done

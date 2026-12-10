@@ -1,0 +1,9 @@
+# The environment a build reaches only after dev succeeded AND a release manager approved.
+# (Production type so RBAC and policies can target it. Here it is the namespace account-delegate-demo.)
+environment:
+  name: release
+  identifier: release
+  type: Production
+  orgIdentifier: default
+  projectIdentifier: default_project
+  tags: {}

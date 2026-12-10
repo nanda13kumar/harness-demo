@@ -1,9 +1,9 @@
 infrastructureDefinition:
-  name: minikube_project_delegate
-  identifier: minikube_project_delegate
+  name: minikube_release_project
+  identifier: minikube_release_project
   orgIdentifier: Org_A
   projectIdentifier: demo_java_build
-  environmentRef: dev
+  environmentRef: release
   deploymentType: Kubernetes
   type: KubernetesDirect
   spec:

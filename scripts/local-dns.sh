@@ -22,7 +22,7 @@ HOSTS_FILE="/etc/hosts"
 MARK_BEGIN="# >>> harness-demo (scripts/local-dns.sh) >>>"
 MARK_END="# <<< harness-demo <<<"
 # One name per demo app; must match each pipeline's app_host variable
-HOSTNAMES=(account-app.nandakumar.com project-app.nandakumar.com golden-staging.nandakumar.com golden-us-east-prod.nandakumar.com golden-eu-west-prod.nandakumar.com)
+HOSTNAMES=(account-app.nandakumar.com dev-account-app.nandakumar.com project-app.nandakumar.com dev-project-app.nandakumar.com golden-staging.nandakumar.com golden-us-east-prod.nandakumar.com golden-eu-west-prod.nandakumar.com)
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [$1] $2"; }
 usage() { echo "Usage: $0 <add|remove|check>"; exit 1; }

@@ -1,0 +1,13 @@
+infrastructureDefinition:
+  name: minikube_preview_account
+  identifier: minikube_preview_account
+  orgIdentifier: default
+  projectIdentifier: default_project
+  environmentRef: preview
+  deploymentType: Kubernetes
+  type: KubernetesDirect
+  spec:
+    connectorRef: account.minikube_account_delegate
+    namespace: <+input>          # temp-<team>-<app>-pr<N>, supplied by the pipeline
+    releaseName: release-<+INFRA_KEY_SHORT_ID>
+  allowSimultaneousDeployments: false

@@ -1,9 +1,9 @@
 infrastructureDefinition:
-  name: minikube_account_delegate
-  identifier: minikube_account_delegate
+  name: minikube_release_account
+  identifier: minikube_release_account
   orgIdentifier: default
   projectIdentifier: default_project
-  environmentRef: dev
+  environmentRef: release
   deploymentType: Kubernetes
   type: KubernetesDirect
   spec:
